@@ -234,7 +234,8 @@ public class DisplayModeDirector {
         mModeChangeObserver = mInjector.getModeChangeObserver(mVotesStorage, handler.getLooper());
         mHbmObserver = new HbmObserver(injector, mVotesStorage, BackgroundThread.getHandler(),
                 mDeviceConfigDisplaySettings);
-        mSystemRequestObserver = mInjector.getSystemRequestObserver(mVotesStorage);
+        mSystemRequestObserver = mInjector.getSystemRequestObserver(mVotesStorage,
+                this::getSystemRequestedModesVote);
         mAlwaysRespectAppRequest = false;
         mSupportsFrameRateOverride = injector.supportsFrameRateOverride();
     }
@@ -577,16 +578,43 @@ public class DisplayModeDirector {
         return votes.get(priority);
     }
 
-    /**
-     * Delegates requestDisplayModes call to SystemRequestObserver
-     */
+    /** Updates or releases the caller's display mode restriction for this display. */
     public void requestDisplayModes(IBinder token, int displayId, int[] modeIds) {
-        boolean vrrSupported;
+        mSystemRequestObserver.requestDisplayModes(token, displayId, modeIds);
+    }
+
+    @Nullable
+    private Vote getSystemRequestedModesVote(int displayId, List<Integer> modeIds) {
         synchronized (mLock) {
-            vrrSupported = isVrrSupportedLocked(displayId);
-        }
-        if (vrrSupported) {
-            mSystemRequestObserver.requestDisplayModes(token, displayId, modeIds);
+            Vote supportedModes = Vote.forSupportedModes(modeIds);
+            Display.Mode[] modes = mSupportedModesByDisplay.get(displayId);
+            if (modes == null) {
+                return supportedModes;
+            }
+            Display.Mode first = null;
+            float min = Float.POSITIVE_INFINITY;
+            float max = 0f;
+            for (Display.Mode mode : modes) {
+                if (!modeIds.contains(mode.getModeId())) {
+                    continue;
+                }
+                if (first == null) {
+                    first = mode;
+                } else if (mode.getPhysicalWidth() != first.getPhysicalWidth()
+                        || mode.getPhysicalHeight() != first.getPhysicalHeight()) {
+                    return supportedModes;
+                }
+                min = Math.min(min, mode.getRefreshRate());
+                max = Math.max(max, mode.getRefreshRate());
+            }
+            if (first == null) {
+                return supportedModes;
+            }
+            return new CombinedVote(List.of(supportedModes,
+                    Vote.forSize(first.getPhysicalWidth(), first.getPhysicalHeight()),
+                    new RefreshRateVote.PhysicalVote(min, max),
+                    new DisableRefreshRateSwitchingVote(min == max),
+                    Vote.forRenderFrameRates(min, max)));
         }
     }
 
@@ -3238,7 +3266,8 @@ public class DisplayModeDirector {
 
         AmbientFilter getAmbientFilter(Resources res);
 
-        SystemRequestObserver getSystemRequestObserver(VotesStorage votesStorage);
+        SystemRequestObserver getSystemRequestObserver(VotesStorage votesStorage,
+                SystemRequestObserver.VoteFactory voteFactory);
 
         ModeChangeObserver getModeChangeObserver(VotesStorage votesStorage, Looper looper);
     }
@@ -3416,8 +3445,9 @@ public class DisplayModeDirector {
         }
 
         @Override
-        public SystemRequestObserver getSystemRequestObserver(VotesStorage votesStorage) {
-            return new SystemRequestObserver(votesStorage);
+        public SystemRequestObserver getSystemRequestObserver(VotesStorage votesStorage,
+                SystemRequestObserver.VoteFactory voteFactory) {
+            return new SystemRequestObserver(votesStorage, voteFactory);
         }
 
         @Override

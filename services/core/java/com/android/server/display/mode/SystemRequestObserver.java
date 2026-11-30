@@ -39,6 +39,11 @@ class SystemRequestObserver {
     private static final String TAG = "SystemRequestObserver";
 
     private final VotesStorage mVotesStorage;
+    private final VoteFactory mVoteFactory;
+
+    interface VoteFactory {
+        @Nullable Vote create(int displayId, @NonNull List<Integer> modeIds);
+    }
 
     private final IBinder.DeathRecipient mDeathRecipient = new IBinder.DeathRecipient() {
         @Override
@@ -58,7 +63,12 @@ class SystemRequestObserver {
     private final Map<IBinder, SparseArray<List<Integer>>> mDisplaysRestrictions = new HashMap<>();
 
     SystemRequestObserver(VotesStorage storage) {
+        this(storage, (displayId, modeIds) -> Vote.forSupportedModes(modeIds));
+    }
+
+    SystemRequestObserver(VotesStorage storage, VoteFactory voteFactory) {
         mVotesStorage = storage;
+        mVoteFactory = voteFactory;
     }
 
     void requestDisplayModes(IBinder token, int displayId, @Nullable int[] modeIds) {
@@ -70,50 +80,43 @@ class SystemRequestObserver {
     }
 
     private void addSystemRequestedVote(IBinder token, int displayId, @NonNull int[] modeIds) {
-        try {
-            boolean needLinkToDeath = false;
-            List<Integer> modeIdsList = new ArrayList<>();
-            for (int mode: modeIds) {
-                modeIdsList.add(mode);
-            }
-            synchronized (mLock) {
-                SparseArray<List<Integer>> modesByDisplay = mDisplaysRestrictions.get(token);
-                if (modesByDisplay == null) {
-                    needLinkToDeath = true;
-                    modesByDisplay = new SparseArray<>();
-                    mDisplaysRestrictions.put(token, modesByDisplay);
+        List<Integer> modeIdsList = new ArrayList<>();
+        for (int mode : modeIds) {
+            modeIdsList.add(mode);
+        }
+        synchronized (mLock) {
+            SparseArray<List<Integer>> modesByDisplay = mDisplaysRestrictions.get(token);
+            if (modesByDisplay == null) {
+                try {
+                    token.linkToDeath(mDeathRecipient, 0);
+                } catch (RemoteException e) {
+                    Slog.d(TAG, "linking to death failed: " + token, e);
+                    return;
                 }
-
-                modesByDisplay.put(displayId, modeIdsList);
-                updateStorageLocked(displayId);
+                modesByDisplay = new SparseArray<>();
+                mDisplaysRestrictions.put(token, modesByDisplay);
             }
-            if (needLinkToDeath) {
-                Slog.d(TAG, "binder linking to death: " + token);
-                token.linkToDeath(mDeathRecipient, 0);
-            }
-        } catch (RemoteException re) {
-            Slog.d(TAG, "linking to death failed: " + token, re);
-            removeSystemRequestedVotes(token);
+            modesByDisplay.put(displayId, modeIdsList);
+            updateStorageLocked(displayId);
         }
     }
 
     private void removeSystemRequestedVote(IBinder token, int displayId) {
-        boolean needToUnlink = false;
         synchronized (mLock) {
             SparseArray<List<Integer>> modesByDisplay = mDisplaysRestrictions.get(token);
-            if (modesByDisplay != null && modesByDisplay.size() > 0) {
-                modesByDisplay.remove(displayId);
-                needToUnlink = modesByDisplay.size() == 0;
-                updateStorageLocked(displayId);
+            if (modesByDisplay == null || !modesByDisplay.contains(displayId)) {
+                return;
             }
-        }
-        if (needToUnlink) {
-            try {
-                Slog.d(TAG, "binder unlinking to death: " + token);
-                token.unlinkToDeath(mDeathRecipient, 0);
-            } catch (NoSuchElementException e) {
-                Slog.d(TAG, "unlinking to death failed: " + token, e);
+            modesByDisplay.remove(displayId);
+            if (modesByDisplay.size() == 0) {
+                mDisplaysRestrictions.remove(token);
+                try {
+                    token.unlinkToDeath(mDeathRecipient, 0);
+                } catch (NoSuchElementException e) {
+                    Slog.d(TAG, "unlinking to death failed: " + token, e);
+                }
             }
+            updateStorageLocked(displayId);
         }
     }
 
@@ -146,6 +149,6 @@ class SystemRequestObserver {
         });
 
         mVotesStorage.updateVote(displayId, Vote.PRIORITY_SYSTEM_REQUESTED_MODES,
-                modesFound[0] ? Vote.forSupportedModes(modeIds) : null);
+                modesFound[0] ? mVoteFactory.create(displayId, modeIds) : null);
     }
 }

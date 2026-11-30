@@ -65,6 +65,7 @@ import android.hardware.display.DisplayManagerGlobal;
 import android.hardware.display.DisplayManagerInternal;
 import android.hardware.display.DisplayManagerInternal.RefreshRateLimitation;
 import android.hardware.fingerprint.IUdfpsRefreshRateRequestCallback;
+import android.os.Binder;
 import android.os.Handler;
 import android.os.IThermalEventListener;
 import android.os.Looper;
@@ -424,6 +425,57 @@ public class DisplayModeDirectorTest {
             refreshRates[i] = minFps + i;
         }
         return refreshRates;
+    }
+
+    @Test
+    @Parameters({"false", "true"})
+    public void testSystemRequestWithUserPeakAt60(boolean lowPower) {
+        DisplayModeDirector director = createDirectorFromRefreshRateArray(new float[]{60, 120}, 1);
+        SparseArray<Vote> votes = new SparseArray<>();
+        votes.put(Vote.PRIORITY_USER_SETTING_PEAK_REFRESH_RATE,
+                Vote.forPhysicalRefreshRates(0, 60));
+        votes.put(Vote.PRIORITY_USER_SETTING_PEAK_RENDER_FRAME_RATE,
+                Vote.forRenderFrameRates(0, 60));
+        if (lowPower) {
+            votes.put(Vote.PRIORITY_LOW_POWER_MODE_MODES, Vote.forPhysicalRefreshRates(0, 60));
+        }
+        SparseArray<SparseArray<Vote>> votesByDisplay = new SparseArray<>();
+        votesByDisplay.put(DISPLAY_ID, votes);
+        director.injectVotesByDisplay(votesByDisplay);
+
+        director.requestDisplayModes(new Binder(), DISPLAY_ID, new int[]{2});
+
+        DesiredDisplayModeSpecs specs = director.getDesiredDisplayModeSpecs(DISPLAY_ID);
+        assertThat(specs.baseModeId).isEqualTo(lowPower ? 1 : 2);
+        float min = lowPower ? 0f : 120f;
+        float max = lowPower ? 60f : 120f;
+        assertThat(specs.primary.physical.min).isEqualTo(min);
+        assertThat(specs.primary.physical.max).isEqualTo(max);
+        assertThat(specs.primary.render.min).isEqualTo(min);
+        assertThat(specs.primary.render.max).isEqualTo(max);
+    }
+
+    @Test
+    public void testSystemRequestUnknownIdsOrMixedSizes() {
+        createDirectorFromModeArray(TEST_MODES, DEFAULT_MODE_60);
+        List<Integer> unknown = List.of(-1);
+        List<Integer> mixed = List.of(DEFAULT_MODE_60.getModeId(), LIMIT_MODE_70.getModeId());
+        assertThat(mInjector.mVoteFactory.create(DISPLAY_ID, unknown))
+                .isEqualTo(Vote.forSupportedModes(unknown));
+        assertThat(mInjector.mVoteFactory.create(DISPLAY_ID, mixed))
+                .isEqualTo(Vote.forSupportedModes(mixed));
+    }
+
+    @Test
+    public void testSystemRequestProducesFlatVote() {
+        createDirectorFromRefreshRateArray(new float[]{60, 120}, 1);
+        List<Integer> ids = List.of(1, 2);
+        Vote vote = mInjector.mVoteFactory.create(DISPLAY_ID, ids);
+        assertThat(vote).isInstanceOf(CombinedVote.class);
+        assertThat(((CombinedVote) vote).mVotes).containsExactly(
+                Vote.forSupportedModes(ids), Vote.forSize(1000, 1000),
+                new RefreshRateVote.PhysicalVote(60, 120),
+                new DisableRefreshRateSwitchingVote(false), Vote.forRenderFrameRates(60, 120));
     }
 
     @Test
@@ -4205,6 +4257,7 @@ public class DisplayModeDirectorTest {
     }
 
     public static class FakesInjector implements DisplayModeDirector.Injector {
+        private SystemRequestObserver.VoteFactory mVoteFactory;
         private final FakeDeviceConfig mDeviceConfig;
         private final DisplayInfo mDisplayInfo;
         private final Map<Integer, Display> mDisplays;
@@ -4357,8 +4410,10 @@ public class DisplayModeDirectorTest {
         }
 
         @Override
-        public SystemRequestObserver getSystemRequestObserver(VotesStorage votesStorage) {
-            return mock(SystemRequestObserver.class);
+        public SystemRequestObserver getSystemRequestObserver(VotesStorage votesStorage,
+                SystemRequestObserver.VoteFactory voteFactory) {
+            mVoteFactory = voteFactory;
+            return new SystemRequestObserver(votesStorage, voteFactory);
         }
 
         @Override

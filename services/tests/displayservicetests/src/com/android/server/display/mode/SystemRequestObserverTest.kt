@@ -32,6 +32,7 @@ import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
@@ -50,6 +51,36 @@ class SystemRequestObserverTest {
     private val mockOtherToken = mock<IBinder>()
 
     private val storage = VotesStorage({}, null)
+
+    @Test
+    fun testFactoryReceivesIntersectionAndSuppliesStoredVote() {
+        val requestedIds = mutableListOf<List<Int>>()
+        val renderVote = Vote.forRenderFrameRates(120f)
+        val observer = SystemRequestObserver(storage) { displayId, ids ->
+            assertThat(displayId).isEqualTo(DISPLAY_ID)
+            requestedIds.add(ids.toList())
+            if (ids.size == 1) renderVote else Vote.forSupportedModes(ids)
+        }
+        observer.requestDisplayModes(mockToken, DISPLAY_ID, intArrayOf(1, 2))
+        observer.requestDisplayModes(mockOtherToken, DISPLAY_ID, intArrayOf(2, 3))
+
+        assertThat(requestedIds).containsExactly(listOf(1, 2), listOf(2)).inOrder()
+        assertThat(storage.getVotes(DISPLAY_ID).get(Vote.PRIORITY_SYSTEM_REQUESTED_MODES))
+            .isSameInstanceAs(renderVote)
+    }
+
+    @Test
+    fun testBinderDeathAfterReleaseAndNewRequest() {
+        val observer = SystemRequestObserver(storage)
+        observer.requestDisplayModes(mockToken, DISPLAY_ID, intArrayOf(1))
+        observer.requestDisplayModes(mockToken, DISPLAY_ID, null)
+        observer.requestDisplayModes(mockToken, DISPLAY_ID, intArrayOf(2))
+
+        val recipient = argumentCaptor<IBinder.DeathRecipient>()
+        verify(mockToken, times(2)).linkToDeath(recipient.capture(), eq(0))
+        recipient.lastValue.binderDied(mockToken)
+        assertThat(storage.getVotes(DISPLAY_ID).size()).isEqualTo(0)
+    }
 
     @Test
     fun testRequestDisplayModes_voteAdded() {
