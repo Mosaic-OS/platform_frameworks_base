@@ -33,6 +33,7 @@ import com.android.systemui.qs.tiles.BatteryShareTile
 import com.android.systemui.qs.tiles.BluetoothCodecTile
 import com.android.systemui.qs.tiles.CameraToggleTile
 import com.android.systemui.qs.tiles.BypassChargingTile
+import com.android.systemui.qs.tiles.SmoothDisplayTile
 import com.android.systemui.qs.tiles.ProfileInboxTile
 import com.android.systemui.qs.tiles.FlashlightTile
 import com.android.systemui.qs.tiles.FlashlightTileWithLevel
@@ -518,6 +519,20 @@ interface PolicyModule {
                 category = TileCategory.UTILITIES,
             )
 
+        @Provides
+        @IntoMap
+        @StringKey(SmoothDisplayTile.TILE_SPEC)
+        fun provideSmoothDisplayTileConfig(uiEventLogger: QsEventLogger): QSTileConfig =
+            QSTileConfig(
+                tileSpec = TileSpec.create(SmoothDisplayTile.TILE_SPEC),
+                uiConfig = QSTileUIConfig.Resource(
+                    iconRes = R.drawable.ic_qs_smooth_display,
+                    labelRes = R.string.smooth_display_tile_title,
+                ),
+                instanceId = uiEventLogger.getNewInstanceId(),
+                category = TileCategory.DISPLAY,
+            )
+
         /** Inject ProfileInbox tile config */
         @Provides
         @IntoMap
@@ -589,6 +604,11 @@ interface PolicyModule {
     @IntoMap
     @StringKey(BypassChargingTile.TILE_SPEC)
     fun bindBypassChargingTile(tile: BypassChargingTile): QSTileImpl<*>
+
+    @Binds
+    @IntoMap
+    @StringKey(SmoothDisplayTile.TILE_SPEC)
+    fun bindSmoothDisplayTile(tile: SmoothDisplayTile): QSTileImpl<*>
 
     /** Inject ProfileInboxTile into tileMap in QSModule */
     @Binds
