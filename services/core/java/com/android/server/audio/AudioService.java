@@ -691,6 +691,14 @@ public class AudioService extends IAudioService.Stub
 
     private SettingsObserver mSettingsObserver;
 
+    private final int[] mDeviceStreamMax;
+    private final int[] mDeviceDefaultVolume;
+    private boolean mVolumeRangesChanged;
+    private boolean mAlarmRangeChanged;
+    private final Runnable mRetryVolumeRanges = () -> {
+        for (VolumeSteps steps : VolumeSteps.values()) updateStreamMax(steps);
+    };
+
     private AtomicInteger mMode = new AtomicInteger(AudioSystem.MODE_NORMAL);
 
     // protects mRingerMode
@@ -1139,7 +1147,7 @@ public class AudioService extends IAudioService.Stub
 
         @Override
         public void binderDied() {
-            if (mParent.removeFromAbsoluteVolumeDevices(mDevice) != null) {
+            if (mParent.removeFromAbsoluteVolumeDevices(mDevice, this) != null) {
                 mParent.dispatchDeviceVolumeBehavior(mDevice, DEVICE_VOLUME_BEHAVIOR_VARIABLE);
             }
         }
@@ -1147,8 +1155,7 @@ public class AudioService extends IAudioService.Stub
         public void unlinkToDeath() {
             try {
                 mCallback.asBinder().unlinkToDeath(this, 0);
-            } catch (NullPointerException e) {
-                // NPE can be raised when mocking the callback object
+            } catch (NoSuchElementException | NullPointerException e) {
                 Slog.w(TAG, "Exception: " + e
                         + "\nCannot unlink to death, null binder object for device " + mDevice);
             }
@@ -1755,6 +1762,16 @@ public class AudioService extends IAudioService.Stub
             }
         }
 
+        mDeviceStreamMax = MAX_STREAM_VOLUME.clone();
+        mDeviceDefaultVolume = AudioSystem.DEFAULT_STREAM_VOLUME.clone();
+        for (VolumeSteps steps : VolumeSteps.values()) {
+            int deviceMax = mDeviceStreamMax[steps.stream];
+            if (mSettings.getGlobalInt(mContentResolver, steps.defaultKey, -1) != deviceMax) {
+                mSettings.putGlobalInt(mContentResolver, steps.defaultKey, deviceMax);
+            }
+            setStreamRange(steps.stream, readStreamMax(steps));
+        }
+
         if (looper == null) {
             createAudioSystemThread();
         } else {
@@ -1843,6 +1860,148 @@ public class AudioService extends IAudioService.Stub
                 context.getPackageManager(),
                 mHardeningLogger,
                 mPermissionProvider);
+    }
+
+    private boolean hasCustomVolumeRange(int stream) {
+        return MAX_STREAM_VOLUME[stream] != mDeviceStreamMax[stream];
+    }
+
+    private int readStreamMax(VolumeSteps steps) {
+        int deviceMax = mDeviceStreamMax[steps.stream];
+        return VolumeSteps.readChoice(mSettings.getGlobalInt(mContentResolver, steps.key, deviceMax),
+                deviceMax);
+    }
+
+    private static final int VOLUME_FRACTION_SCALE = 10000;
+
+    private int readVolumeIndex(String key, int fallback, int user, int stream, int min, int max) {
+        if (!hasCustomVolumeRange(stream)) {
+            return mSettings.getSystemIntForUser(mContentResolver, key, fallback, user);
+        }
+        if (user == UserHandle.USER_CURRENT) user = getCurrentUserIdFromCache();
+        int stored = mSettings.getSystemIntForUser(mContentResolver, key, -1, user);
+        if (stored < 0) return fallback;
+        int originalMax = deviceIndexMax(stream);
+        if (originalMax == max) return Math.min(stored, max);
+        int fraction = mSettings.getSystemIntForUser(mContentResolver, key + "_fraction", -1, user);
+        if (fraction >= 0 && fraction <= VOLUME_FRACTION_SCALE
+                && VolumeSteps.rescale(fraction, 0, VOLUME_FRACTION_SCALE, originalMax - min)
+                        + min == stored) {
+            return min + VolumeSteps.rescale(fraction, 0, VOLUME_FRACTION_SCALE, max - min);
+        }
+        return VolumeSteps.rescale(stored, min, originalMax, max);
+    }
+
+    private void persistVolumeIndex(VolumeStreamState state, int device) {
+        int stream = state.mStreamType;
+        // Shared settings must be written in the owning stream's units.
+        int owner = sStreamVolumeAlias.get(stream, stream);
+        if (owner != stream && (hasCustomVolumeRange(stream) || hasCustomVolumeRange(owner))
+                && !System.VOLUME_SETTINGS_INT[stream].equals(state.mVolumeIndexSettingName)) {
+            return;
+        }
+        String key = state.getSettingNameForDevice(device);
+        int user = state.getVolumePersistenceUserId();
+        if (user == UserHandle.USER_CURRENT && hasCustomVolumeRange(stream)) {
+            user = getCurrentUserIdFromCache();
+        }
+        int min = deviceIndexMin(stream, device, state.mIndexMin / 10);
+        int max = state.mIndexMax / 10;
+        int index = (state.getIndex(device) + 5) / 10;
+        int originalMax = deviceIndexMax(stream);
+        if (max != originalMax) {
+            int fraction = VolumeSteps.rescale(index - min, 0, max - min, VOLUME_FRACTION_SCALE);
+            mSettings.putSystemIntForUser(mContentResolver, key + "_fraction", fraction, user);
+            index = min + VolumeSteps.rescale(fraction, 0, VOLUME_FRACTION_SCALE, originalMax - min);
+        } else if (mSettings.getSystemIntForUser(mContentResolver, key + "_fraction", -1, user) >= 0) {
+            mSettings.putSystemIntForUser(mContentResolver, key + "_fraction", -1, user);
+        }
+        mSettings.putSystemIntForUser(mContentResolver, key, index, user);
+    }
+
+    private static int deviceIndexMin(int stream, int device, int min) {
+        if (stream != AudioSystem.STREAM_VOICE_CALL || device == AudioSystem.DEVICE_OUT_DEFAULT) {
+            return min;
+        }
+        return MIN_STREAM_VOLUME[AudioSystem.isBluetoothScoOutDevice(device)
+                ? AudioSystem.STREAM_BLUETOOTH_SCO : AudioSystem.STREAM_VOICE_CALL];
+    }
+
+    private int deviceIndexMax(int stream) {
+        return stream == AudioSystem.STREAM_VOICE_CALL
+                ? Math.max(mDeviceStreamMax[stream], mDeviceStreamMax[AudioSystem.STREAM_BLUETOOTH_SCO])
+                : mDeviceStreamMax[stream];
+    }
+
+    private void setStreamRange(int stream, int max) {
+        MAX_STREAM_VOLUME[stream] = max;
+        int defaultVolume = mDeviceDefaultVolume[stream];
+        if (defaultVolume >= 0 && max != mDeviceStreamMax[stream]) {
+            defaultVolume = VolumeSteps.rescale(defaultVolume, MIN_STREAM_VOLUME[stream],
+                    deviceIndexMax(stream), max);
+        }
+        AudioSystem.DEFAULT_STREAM_VOLUME[stream] = defaultVolume;
+    }
+
+    int getDeviceMusicMax() {
+        return mDeviceStreamMax[AudioSystem.STREAM_MUSIC];
+    }
+
+    private void updateStreamMax(VolumeSteps steps) {
+        int stream = steps.stream;
+        int max = readStreamMax(steps);
+        int oldMax = MAX_STREAM_VOLUME[stream];
+        if (max == oldMax) return;
+        VolumeStreamState state = getVssForStream(stream);
+        if (state == null) return;
+        if (stream == AudioSystem.STREAM_MUSIC) {
+            mSoundDoseHelper.invalidatePendingVolumeCommand();
+        }
+        synchronized (mSettingsLock) {
+            synchronized (mVolumeStateLock) {
+                int oldIndexMax = state.mIndexMax;
+                AudioManager.clearVolumeCache(AudioManager.VOLUME_MAX_CACHING_API);
+                AudioManager.clearVolumeCache(AudioManager.VOLUME_MIN_CACHING_API);
+                AudioManager.clearVolumeCache(AudioManager.VOLUME_CACHING_API);
+                sDefaultVolumeInfo = null;
+                setStreamRange(stream, max);
+                state.mIndexMax = max * 10;
+                if (!state.initIndexFactors()) {
+                    setStreamRange(stream, oldMax);
+                    state.mIndexMax = oldIndexMax;
+                    state.updateIndexFactors();
+                    mAudioHandler.removeCallbacks(mRetryVolumeRanges);
+                    mAudioHandler.postDelayed(mRetryVolumeRanges, 2 * INDICATE_SYSTEM_READY_RETRY_DELAY_MS);
+                    return;
+                }
+                for (int i = 0; i < state.mIndexMap.size(); i++) {
+                    int min = deviceIndexMin(stream, state.mIndexMap.keyAt(i), state.mIndexMin / 10);
+                    state.mIndexMap.setValueAt(i, VolumeSteps.rescale(state.mIndexMap.valueAt(i),
+                            min * 10, oldIndexMax, state.mIndexMax));
+                }
+                VolumeGroupState group = state.mVolumeGroupState;
+                if (group != null && group.mPublicStreamType == stream) {
+                    int groupMax = state.mIndexMax / 10;
+                    for (int i = 0; i < group.mIndexMap.size(); i++) {
+                        int min = deviceIndexMin(stream, group.mIndexMap.keyAt(i), group.mIndexMin);
+                        group.mIndexMap.setValueAt(i, VolumeSteps.rescale(group.mIndexMap.valueAt(i),
+                                min, group.mIndexMax, groupMax));
+                    }
+                    group.mIndexMax = groupMax;
+                }
+                updateDefaultVolumes();
+                state.applyAllVolumes();
+            }
+        }
+        if (stream == AudioSystem.STREAM_MUSIC) {
+            mSoundDoseHelper.refreshMusicRange();
+        } else if (stream == AudioSystem.STREAM_ALARM) {
+            initMinStreamVolumeWithoutModifyAudioSettings();
+            mPlaybackMonitor.updateAlarmRange(MIN_STREAM_VOLUME[stream], max);
+            mAlarmRangeChanged = true;
+        }
+        mVolumeRangesChanged = true;
+        sendMsg(mAudioHandler, MSG_REINIT_VOLUMES, SENDMSG_REPLACE, 0, 0, "Volume steps", 0);
     }
 
     private boolean isMultiFocus() {
@@ -1980,6 +2139,21 @@ public class AudioService extends IAudioService.Stub
      */
     private void initExternalEventReceivers() {
         mSettingsObserver = new SettingsObserver();
+        ContentObserver rangeObserver = new ContentObserver(mAudioHandler) {
+            @Override
+            public void onChange(boolean selfChange, Uri uri) {
+                for (VolumeSteps steps : VolumeSteps.values()) {
+                    if (uri == null || Settings.Global.getUriFor(steps.key).equals(uri)) {
+                        updateStreamMax(steps);
+                    }
+                }
+            }
+        };
+        for (VolumeSteps steps : VolumeSteps.values()) {
+            mContentResolver.registerContentObserver(Settings.Global.getUriFor(steps.key),
+                    false, rangeObserver, UserHandle.USER_ALL);
+        }
+        rangeObserver.onChange(false, (Uri) null);
 
         // Register for device connection intent broadcasts.
         IntentFilter intentFilter =
@@ -2514,6 +2688,11 @@ public class AudioService extends IAudioService.Stub
             if (streamState == null) {
                 continue;
             }
+            if (streamType == AudioSystem.STREAM_VOICE_CALL && hasCustomVolumeRange(streamType)) {
+                if (!streamState.initIndexFactors()) return;
+                streamState.applyAllVolumes();
+                continue;
+            }
             int result;
             if (volumeGroupManagementUpdate()) {
                 int groupId = getVolumeGroupForStreamType(streamType);
@@ -2574,6 +2753,15 @@ public class AudioService extends IAudioService.Stub
         // success
         sLifecycleLogger.enqueue(new EventLogger.StringEvent(
                 caller + ": initStreamVolume succeeded").printLog(ALOGI, TAG));
+        if (mVolumeRangesChanged) {
+            mVolumeRangesChanged = false;
+            if (mAlarmRangeChanged) {
+                mAlarmRangeChanged = false;
+                mPlaybackMonitor.updateAlarmRange(MIN_STREAM_VOLUME[AudioSystem.STREAM_ALARM],
+                        MAX_STREAM_VOLUME[AudioSystem.STREAM_ALARM]);
+            }
+            sendBroadcastToAll(new Intent(AudioManager.ACTION_MAX_CHANGED), null);
+        }
     }
 
     /**
@@ -3695,6 +3883,14 @@ public class AudioService extends IAudioService.Stub
         return dstMin + ((index - srcMin) * dstRange + srcRange / 2) / srcRange;
     }
 
+    private int getAvrcpVolumeIndex(int index, int stream) {
+        if (stream == AudioSystem.STREAM_MUSIC) return index / 10;
+        if (hasCustomVolumeRange(stream) || hasCustomVolumeRange(AudioSystem.STREAM_MUSIC)) {
+            return rescaleIndex(index, stream, AudioSystem.STREAM_MUSIC) / 10;
+        }
+        return rescaleIndex(index / 10, stream, AudioSystem.STREAM_MUSIC);
+    }
+
     private int rescaleStep(int step, int srcStream, int dstStream) {
         int srcRange = getIndexRange(srcStream);
         int dstRange = getIndexRange(dstStream);
@@ -4658,12 +4854,7 @@ public class AudioService extends IAudioService.Stub
             if (streamTypeAlias == btContextualStreamAlias
                     && AudioSystem.DEVICE_OUT_ALL_A2DP_SET.contains(deviceType)
                     && (flags & AudioManager.FLAG_BLUETOOTH_ABS_VOLUME) == 0) {
-                // the AVRCP index is always in the range of STREAM_MUSIC
-                int avrcpIndex = newIndex / 10;
-                if (streamTypeAlias != AudioSystem.STREAM_MUSIC) {
-                    avrcpIndex = rescaleIndex(avrcpIndex, streamTypeAlias,
-                            AudioSystem.STREAM_MUSIC);
-                }
+                int avrcpIndex = getAvrcpVolumeIndex(newIndex, streamTypeAlias);
                 if (DEBUG_VOL) {
                     Slog.d(TAG, "adjustStreamVolume: postSetAvrcpAbsoluteVolumeIndex index="
                             + newIndex + "streamTypeAlias=" + streamTypeAlias + "avrcpIndex="
@@ -6545,6 +6736,11 @@ public class AudioService extends IAudioService.Stub
 
         int streamType = replaceBtScoStreamWithVoiceCall(vi.getStreamType(), "getDeviceVolume");
         if (streamType == AudioManager.USE_DEFAULT_STREAM_TYPE) {
+            if (UserHandle.getAppId(Binder.getCallingUid()) == Process.BLUETOOTH_UID
+                    && vi.getMinVolumeIndex() == 0 && vi.getMaxVolumeIndex() == 127
+                    && AudioSystem.DEVICE_OUT_ALL_A2DP_SET.contains(ada.getInternalType())) {
+                return getAvrcpDeviceVolume(ada.getInternalType());
+            }
             Slog.e(TAG, "getDeviceVolume: unsupported default stream type based VolumeInfo",
                     new Exception());
             return getDefaultVolumeInfo();
@@ -6557,21 +6753,44 @@ public class AudioService extends IAudioService.Stub
             return getDefaultVolumeInfo();
         }
 
-        vib.setMinVolumeIndex((vss.mIndexMin + 5) / 10);
-        vib.setMaxVolumeIndex((vss.mIndexMax + 5) / 10);
         synchronized (mVolumeStateLock) {
+            int max = (vss.mIndexMax + 5) / 10;
+            int min = (vss.mIndexMin + 5) / 10;
+            if (streamType == AudioSystem.STREAM_VOICE_CALL && hasCustomVolumeRange(streamType)) {
+                min = deviceIndexMin(streamType, ada.getInternalType(), min);
+            }
+            vib.setMinVolumeIndex(min);
+            vib.setMaxVolumeIndex(max);
             final int index;
             if (isFixedVolumeDevice(ada.getInternalType())) {
                 index = (vss.mIndexMax + 5) / 10;
             } else {
                 index = (vss.getIndex(ada.getInternalType()) + 5) / 10;
             }
-            vib.setVolumeIndex(index);
+            vib.setVolumeIndex(Math.max(min, Math.min(index, max)));
             // only set as a mute state if stream muted
             if (vss.mIsMuted) {
                 vib.setMuted(true);
             }
             return vib.build();
+        }
+    }
+
+    @VisibleForTesting
+    VolumeInfo getAvrcpDeviceVolume(int device) {
+        VolumeInfo.Builder snapshot = new VolumeInfo.Builder(AudioSystem.STREAM_MUSIC);
+        if (!mStreamStatesCreated.get()) return snapshot.build();
+        int stream = sStreamVolumeAlias.get(getBluetoothContextualVolumeStream());
+        synchronized (mVolumeStateLock) {
+            VolumeStreamState state = getVssForStream(stream);
+            VolumeStreamState music = getVssForStream(AudioSystem.STREAM_MUSIC);
+            if (state == null || music == null) return snapshot.build();
+            int index = isFixedVolumeDevice(device) ? state.getMaxIndex() : state.getIndex(device);
+            int max = (music.getMaxIndex() + 5) / 10;
+            // A delayed broker index can only be compared with a snapshot in the same units.
+            return snapshot.setMinVolumeIndex(0).setMaxVolumeIndex(max)
+                    .setVolumeIndex(Math.max(0, Math.min(getAvrcpVolumeIndex(index, stream), max)))
+                    .setMuted(state.mIsMuted).build();
         }
     }
 
@@ -6581,7 +6800,9 @@ public class AudioService extends IAudioService.Stub
                 Binder.getCallingUid(), streamType, true);
         streamType = replaceBtScoStreamWithVoiceCall(streamType, "getStreamMaxVolume");
         ensureValidStreamType(streamType);
-        return (getVssForStreamOrDefault(streamType).getMaxIndex() + 5) / 10;
+        synchronized (mVolumeStateLock) {
+            return (getVssForStreamOrDefault(streamType).getMaxIndex() + 5) / 10;
+        }
     }
 
     /** @see AudioManager#getStreamMinVolumeInt(int)
@@ -6616,7 +6837,7 @@ public class AudioService extends IAudioService.Stub
      * Default VolumeInfo returned by {@link VolumeInfo#getDefaultVolumeInfo()}
      * Lazily initialized in {@link #getDefaultVolumeInfo()}
      */
-    static VolumeInfo sDefaultVolumeInfo;
+    static volatile VolumeInfo sDefaultVolumeInfo;
 
     /** @see VolumeInfo#getDefaultVolumeInfo() */
     public VolumeInfo getDefaultVolumeInfo() {
@@ -10447,6 +10668,10 @@ public class AudioService extends IAudioService.Stub
                     mIndexMap.put(AudioSystem.DEVICE_OUT_DEFAULT, mIndexMax);
                     return;
                 }
+                int owner = sStreamVolumeAlias.get(mPublicStreamType, mPublicStreamType);
+                boolean readAlias = mHasValidStreamType && owner >= 0 && owner != mPublicStreamType
+                        && (hasCustomVolumeRange(owner) || hasCustomVolumeRange(mPublicStreamType));
+                VolumeStreamState ownerState = readAlias ? getVssForStream(owner) : null;
                 for (int device : AudioSystem.DEVICE_OUT_ALL_SET) {
                     // retrieve current volume for device
                     // if no volume stored for current volume group and device, use default volume
@@ -10456,8 +10681,15 @@ public class AudioService extends IAudioService.Stub
                     int index;
                     String name = getSettingNameForDevice(device);
                     String muteName = getSettingMuteName();
-                    index = mSettings.getSystemIntForUser(mContentResolver, name, defaultIndex,
-                            userId);
+                    if (ownerState != null) {
+                        if (!ownerState.hasIndexForDevice(device)) continue;
+                        index = (rescaleIndex(ownerState.getIndex(device), owner, mPublicStreamType) + 5) / 10;
+                    } else if (mHasValidStreamType) {
+                        index = readVolumeIndex(name, defaultIndex, userId, mPublicStreamType,
+                                deviceIndexMin(mPublicStreamType, device, mIndexMin), mIndexMax);
+                    } else {
+                        index = mSettings.getSystemIntForUser(mContentResolver, name, defaultIndex, userId);
+                    }
                     boolean isMuted = false;
                     if (isPlatformPc()) {
                         // TODO(b/475861305): apply mute only for PC until bug is fixed
@@ -10757,13 +10989,18 @@ public class AudioService extends IAudioService.Stub
         }
 
         public void updateIndexFactors() {
+            initIndexFactors();
+        }
+
+        private boolean initIndexFactors() {
             // index values sent to APM are in the stream type SDK range, not *10
             int indexMinVolCurve = MIN_STREAM_VOLUME[mStreamType];
             int indexMaxVolCurve = MAX_STREAM_VOLUME[mStreamType];
             synchronized (this) {
                 if (mStreamType == AudioSystem.STREAM_VOICE_CALL) {
-                    if (MAX_STREAM_VOLUME[AudioSystem.STREAM_BLUETOOTH_SCO]
-                            > MAX_STREAM_VOLUME[mStreamType]) {
+                    if (MAX_STREAM_VOLUME[mStreamType] == mDeviceStreamMax[mStreamType]
+                            && MAX_STREAM_VOLUME[AudioSystem.STREAM_BLUETOOTH_SCO]
+                                    > MAX_STREAM_VOLUME[mStreamType]) {
                         mIndexMax = MAX_STREAM_VOLUME[AudioSystem.STREAM_BLUETOOTH_SCO] * 10;
                     }
 
@@ -10802,9 +11039,13 @@ public class AudioService extends IAudioService.Stub
                         }
                     } else {
                         mIndexMin = MIN_STREAM_VOLUME[AudioSystem.STREAM_VOICE_CALL] * 10;
-                        mIndexStepFactor = (float) (mIndexMax - mIndexMin) / (float) (
-                                MAX_STREAM_VOLUME[mStreamType] * 10
-                                        - MIN_STREAM_VOLUME[mStreamType] * 10);
+                        int range = (MAX_STREAM_VOLUME[mStreamType] - MIN_STREAM_VOLUME[mStreamType]) * 10;
+                        mIndexStepFactor = range > 0 ? (float) (mIndexMax - mIndexMin) / range : 1.f;
+                    }
+
+                    if (MAX_STREAM_VOLUME[mStreamType] != mDeviceStreamMax[mStreamType]) {
+                        indexMaxVolCurve = MAX_STREAM_VOLUME[mStreamType];
+                        mIndexStepFactor = 1.f;
                     }
 
                     if (mVolumeGroupState != null) {
@@ -10842,6 +11083,7 @@ public class AudioService extends IAudioService.Stub
                 sendMsg(mAudioHandler, MSG_REINIT_VOLUMES, SENDMSG_NOOP, 0, 0,
                         "updateIndexFactors()" /*obj*/, 2 * INDICATE_SYSTEM_READY_RETRY_DELAY_MS);
             }
+            return status == AudioSystem.AUDIO_STATUS_OK;
         }
 
         /**
@@ -10990,9 +11232,9 @@ public class AudioService extends IAudioService.Stub
                     if (!hasValidSettingsName()) {
                         index = defaultIndex;
                     } else {
-                        index = mSettings.getSystemIntForUser(
-                                mContentResolver, getSettingNameForDevice(device), defaultIndex,
-                                getVolumePersistenceUserId());
+                        index = readVolumeIndex(getSettingNameForDevice(device), defaultIndex,
+                                getVolumePersistenceUserId(), mStreamType,
+                                deviceIndexMin(mStreamType, device, mIndexMin / 10), mIndexMax / 10);
                         if (isPlatformPc()) {
                             // TODO(b/475861305): apply mute only for PC until bug is fixed
                             isMuted = mSettings.getSystemIntForUser(
@@ -11797,10 +12039,7 @@ public class AudioService extends IAudioService.Stub
             }
             if (streamState.hasValidSettingsName()) {
                 if (!onlyMute) {
-                    mSettings.putSystemIntForUser(mContentResolver,
-                            streamState.getSettingNameForDevice(device),
-                            (streamState.getIndex(device) + 5) / 10,
-                            streamState.getVolumePersistenceUserId());
+                    persistVolumeIndex(streamState, device);
                 }
                 if (isPlatformPc()) {
                     // TODO(b/475861305): persist mute only for PC until bug is fixed
@@ -17421,24 +17660,36 @@ public class AudioService extends IAudioService.Stub
             setAvrcpAbsoluteVolumeSupported(/*support=*/true, /*updateDeviceVolume=*/false);
         }
 
+        final AbsoluteVolumeDeviceInfo previous;
         synchronized (mAbsoluteVolumeDeviceInfoMapLock) {
-            mAbsoluteVolumeDeviceInfoMap.put(adaAsKey, info);
+            previous = mAbsoluteVolumeDeviceInfoMap.put(adaAsKey, info);
         }
+        if (previous != null) previous.unlinkToDeath();
     }
 
     private AbsoluteVolumeDeviceInfo removeFromAbsoluteVolumeDevices(
             AudioDeviceAttributes ada) {
+        return removeFromAbsoluteVolumeDevices(ada, null);
+    }
+
+    private AbsoluteVolumeDeviceInfo removeFromAbsoluteVolumeDevices(AudioDeviceAttributes ada,
+            @Nullable AbsoluteVolumeDeviceInfo expected) {
         final AudioDeviceAttributes deviceOut = ada.createFromTypeAndAddress();
         if (DEBUG_VOL) {
             Log.d(TAG, "Removing device: " + deviceOut + " from mAbsoluteVolumeDeviceInfoMap");
         }
 
+        final AbsoluteVolumeDeviceInfo removed;
+        synchronized (mAbsoluteVolumeDeviceInfoMapLock) {
+            if (expected != null && mAbsoluteVolumeDeviceInfoMap.get(deviceOut) != expected) {
+                return null;
+            }
+            removed = mAbsoluteVolumeDeviceInfoMap.remove(deviceOut);
+        }
         if (ada.getType() == TYPE_BLUETOOTH_A2DP) {
             setAvrcpAbsoluteVolumeSupported(/*support=*/false, /*updateDeviceVolume=*/false);
         }
-        synchronized (mAbsoluteVolumeDeviceInfoMapLock) {
-            return mAbsoluteVolumeDeviceInfoMap.remove(deviceOut);
-        }
+        return removed;
     }
 
     private long getAudioPermissionsDelay() {

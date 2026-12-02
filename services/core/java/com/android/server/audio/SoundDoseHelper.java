@@ -149,6 +149,7 @@ public class SoundDoseHelper {
     private static final long GLOBAL_TIME_OFFSET_UNINITIALIZED = -1;
 
     private static final int SAFE_MEDIA_VOLUME_UNINITIALIZED = -1;
+    private static final int SAFE_VOLUME_FRACTION_SCALE = 1000000;
 
     // see {@link #recordToPersistedString(SoundDoseRecord)}
     // this is computed conservatively to accommodate the legacy persisting of SoundDoseRecords in
@@ -181,7 +182,7 @@ public class SoundDoseHelper {
 
     /**
      * mSafeMediaVolumeDevices lists the devices for which safe media volume is enforced.
-     * Contains a safe volume index for a given device type.
+     * Cached thresholds are fractions of the music range so an index change preserves their gain.
      * Indexes are used for headsets and is the music volume UI index
      * corresponding to a gain of mSafeMediaVolumeDbfs (defaulting to -37dB) in audio
      * flinger mixer.
@@ -330,8 +331,7 @@ public class SoundDoseHelper {
         // The default safe volume index read here will be replaced by the actual value when
         // the mcc is read by onConfigureSafeMedia()
         // For now we use the same index for RS2 initial warning with CSD
-        mSafeMediaVolumeIndex = mContext.getResources().getInteger(
-                R.integer.config_safe_media_volume_index) * 10;
+        mSafeMediaVolumeIndex = configuredSafeMediaIndex();
 
         mSoundDose.set(AudioSystem.getSoundDoseInterface(mSoundDoseCallback));
         // Csd will be initially disabled until the mcc is read in onConfigureSafeMedia()
@@ -612,7 +612,8 @@ public class SoundDoseHelper {
             return MAX_STREAM_VOLUME[AudioSystem.STREAM_MUSIC] * 10;
         }
 
-        return vol;
+        return (int) ((long) vol * MAX_STREAM_VOLUME[AudioSystem.STREAM_MUSIC] * 10
+                / SAFE_VOLUME_FRACTION_SCALE);
     }
 
     /*package*/ void restoreMusicActiveMs() {
@@ -693,15 +694,16 @@ public class SoundDoseHelper {
                 Binder.restoreCallingIdentity(identity);
             }
 
-            if (mPendingVolumeCommand != null) {
+            if (mPendingVolumeCommand != null && mPendingVolumeCommand.mMusicMax
+                    == MAX_STREAM_VOLUME[AudioSystem.STREAM_MUSIC]) {
                 mAudioService.onSetStreamVolume(mPendingVolumeCommand.mStreamType,
                         mPendingVolumeCommand.mIndex,
                         mPendingVolumeCommand.mFlags,
                         mPendingVolumeCommand.mDevice,
                         callingPackage, true /*hasModifyAudioSettings*/,
                         true /*canChangeMute*/);
-                mPendingVolumeCommand = null;
             }
+            mPendingVolumeCommand = null;
         }
     }
 
@@ -765,11 +767,39 @@ public class SoundDoseHelper {
                 time);
     }
 
+    private int configuredSafeMediaIndex() {
+        int index = mContext.getResources().getInteger(R.integer.config_safe_media_volume_index);
+        int max = MAX_STREAM_VOLUME[AudioSystem.STREAM_MUSIC];
+        int originalMax = mAudioService.getDeviceMusicMax();
+        return originalMax > 0 && max != originalMax
+                ? (int) ((long) Math.min(index, originalMax) * max / originalMax) * 10 : index * 10;
+    }
+
+    private int safeVolumeFraction(int device) {
+        int index = getSafeDeviceMediaVolumeIndex(device);
+        int max = MAX_STREAM_VOLUME[AudioSystem.STREAM_MUSIC] * 10;
+        if (index < 0 || max <= 0) return SAFE_MEDIA_VOLUME_UNINITIALIZED;
+        // Round up on encode so decoding at the same maximum returns the exact safe index.
+        return (int) (((long) Math.min(index, max) * SAFE_VOLUME_FRACTION_SCALE + max - 1) / max);
+    }
+
+    void refreshMusicRange() {
+        synchronized (mSafeMediaVolumeStateLock) {
+            mPendingVolumeCommand = null;
+            mSafeMediaVolumeIndex = configuredSafeMediaIndex();
+            for (int i = 0; i < mSafeMediaVolumeDevices.size(); i++) {
+                int device = mSafeMediaVolumeDevices.keyAt(i);
+                mSafeMediaVolumeDevices.setValueAt(i, safeVolumeFraction(device));
+            }
+        }
+        enforceSafeMediaVolumeIfActive("Volume steps");
+    }
+
     /*package*/ void initSafeMediaVolumeIndex() {
         for (int i = 0; i < mSafeMediaVolumeDevices.size(); ++i)  {
             int deviceType = mSafeMediaVolumeDevices.keyAt(i);
             if (mSafeMediaVolumeDevices.valueAt(i) == SAFE_MEDIA_VOLUME_UNINITIALIZED) {
-                mSafeMediaVolumeDevices.put(deviceType, getSafeDeviceMediaVolumeIndex(deviceType));
+                mSafeMediaVolumeDevices.put(deviceType, safeVolumeFraction(deviceType));
             }
         }
     }
@@ -853,7 +883,8 @@ public class SoundDoseHelper {
         pw.print("  mSafeMediaVolumeIndex="); pw.println(mSafeMediaVolumeIndex);
         for (int i = 0; i < mSafeMediaVolumeDevices.size(); ++i)  {
             pw.print("  mSafeMediaVolumeIndex["); pw.print(mSafeMediaVolumeDevices.keyAt(i));
-            pw.print("]="); pw.println(mSafeMediaVolumeDevices.valueAt(i));
+            pw.print("]="); pw.println(mSafeMediaVolumeDevices.valueAt(i) < 0
+                    ? SAFE_MEDIA_VOLUME_UNINITIALIZED : safeMediaVolumeIndex(mSafeMediaVolumeDevices.keyAt(i)));
         }
         pw.print("  mSafeMediaVolumeDbfs="); pw.println(mSafeMediaVolumeDbfs);
         pw.print("  mMusicActiveMs="); pw.println(mMusicActiveMs);
@@ -999,8 +1030,7 @@ public class SoundDoseHelper {
         synchronized (mSafeMediaVolumeStateLock) {
             int mcc = mContext.getResources().getConfiguration().mcc;
             if ((mMcc != mcc) || ((mMcc == 0) && force)) {
-                mSafeMediaVolumeIndex = mContext.getResources().getInteger(
-                        com.android.internal.R.integer.config_safe_media_volume_index) * 10;
+                mSafeMediaVolumeIndex = configuredSafeMediaIndex();
                 initSafeMediaVolumeIndex();
 
                 updateSafeMediaVolume_l(caller);
@@ -1352,6 +1382,7 @@ public class SoundDoseHelper {
     // StreamVolumeCommand contains the information needed to defer the process of
     // setStreamVolume() in case the user has to acknowledge the safe volume warning message.
     private static class StreamVolumeCommand {
+        final int mMusicMax = MAX_STREAM_VOLUME[AudioSystem.STREAM_MUSIC];
         public final int mStreamType;
         public final int mIndex;
         public final int mFlags;

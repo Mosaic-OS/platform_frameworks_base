@@ -51,6 +51,12 @@ public class GlobalSettingsValidators {
     public static final Map<String, Validator> VALIDATORS = new ArrayMap<>();
 
     static {
+        Validator volumeSteps = new InclusiveIntegerRangeValidator(1, 100);
+        VALIDATORS.put(Global.MAX_MUSIC_VOLUME, volumeSteps);
+        VALIDATORS.put(Global.MAX_CALL_VOLUME, volumeSteps);
+        VALIDATORS.put(Global.MAX_RING_VOLUME, volumeSteps);
+        VALIDATORS.put(Global.MAX_NOTIFICATION_VOLUME, volumeSteps);
+        VALIDATORS.put(Global.MAX_ALARM_VOLUME, volumeSteps);
         VALIDATORS.put(Global.CONNECTED_APPS_ALLOWED_PACKAGES, new PackageNameListValidator((",")));
         VALIDATORS.put(Global.CONNECTED_APPS_DISALLOWED_PACKAGES,
                 new PackageNameListValidator((",")));

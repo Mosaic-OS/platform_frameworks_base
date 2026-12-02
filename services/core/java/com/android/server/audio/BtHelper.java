@@ -958,7 +958,8 @@ public class BtHelper {
             return;
         }
         /* leaudio expect volume value in range 0 to 255 */
-        int volume = (int) Math.round((double) index * BT_LE_AUDIO_MAX_VOL / maxIndex);
+        int volume = maxIndex <= 0 ? 0 : (int) Math.round(
+                (double) Math.max(0, Math.min(index, maxIndex)) * BT_LE_AUDIO_MAX_VOL / maxIndex);
 
         if (AudioService.DEBUG_VOL) {
             Log.i(TAG, "setLeAudioVolume: calling mLeAudio.setVolume idx="
@@ -974,7 +975,7 @@ public class BtHelper {
         }
     }
 
-    /*package*/ synchronized void setHearingAidVolume(int index, int streamType,
+    /*package*/ synchronized void setHearingAidVolume(int index, int gainDB,
             boolean isHeadAidConnected) {
         if (mHearingAid == null) {
             if (AudioService.DEBUG_VOL) {
@@ -982,12 +983,7 @@ public class BtHelper {
             }
             return;
         }
-        //hearing aid expect volume value in range -128dB to 0dB
-        int gainDB = (int) AudioSystem.getStreamVolumeDB(streamType, index / 10,
-                AudioSystem.DEVICE_OUT_HEARING_AID);
-        if (gainDB < BT_HEARING_AID_GAIN_MIN) {
-            gainDB = BT_HEARING_AID_GAIN_MIN;
-        }
+        gainDB = Math.max(BT_HEARING_AID_GAIN_MIN, Math.min(gainDB, 0));
         if (AudioService.DEBUG_VOL) {
             Log.i(TAG, "setHearingAidVolume: calling mHearingAid.setVolume idx="
                     + index + " gain=" + gainDB);

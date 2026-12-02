@@ -722,6 +722,26 @@ public class VolumeHelperTest {
 
     // ----------------- AudioDeviceVolumeManager -----------------
     @Test
+    public void getDeviceVolume_a2dpDefaultStreamUsesDefaultInfoOutsideBluetooth() {
+        AudioDeviceAttributes a2dp = new AudioDeviceAttributes(
+                AudioSystem.DEVICE_OUT_BLUETOOTH_A2DP, "00:00:00:00:00:01");
+        VolumeInfo request = new VolumeInfo.Builder(AudioManager.USE_DEFAULT_STREAM_TYPE)
+                .setMinVolumeIndex(0).setMaxVolumeIndex(127).build();
+        assertEquals(mAudioService.getDefaultVolumeInfo(),
+                mAudioService.getDeviceVolume(request, a2dp, mContext.getOpPackageName()));
+    }
+
+    @Test
+    public void avrcpDeviceVolumeReturnsMusicIndexAndRange() {
+        int device = AudioSystem.DEVICE_OUT_BLUETOOTH_A2DP;
+        VolumeInfo volume = mAudioService.getAvrcpDeviceVolume(device);
+        assertEquals(STREAM_MUSIC, volume.getStreamType());
+        assertEquals(mAudioService.getStreamMaxVolume(STREAM_MUSIC), volume.getMaxVolumeIndex());
+        assertEquals(mAudioService.getVolumeForDevice(STREAM_MUSIC, device).first / 10,
+                volume.getVolumeIndex());
+    }
+
+    @Test
     public void setDeviceVolume_checkIndex() {
         assumeFalse("Skipping setDeviceVolume_checkIndex on automotive", mIsAutomotive);
         final int minIndex = mAm.getStreamMinVolume(STREAM_MUSIC);

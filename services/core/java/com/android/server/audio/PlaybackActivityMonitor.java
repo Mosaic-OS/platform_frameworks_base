@@ -160,7 +160,7 @@ public final class PlaybackActivityMonitor
     private int mSavedAlarmVolume = -1;
     private boolean mSavedAlarmMuted = false;
     private final Function<Integer, Boolean> mIsStreamMutedCb;
-    private final int mMaxAlarmVolume;
+    private int mMaxAlarmVolume;
     private int mPrivilegedAlarmActiveCount = 0;
     private final Consumer<AudioDeviceAttributes> mMuteAwaitConnectionTimeoutCb;
     private final FadeOutManager mFadeOutManager = new FadeOutManager();
@@ -310,6 +310,19 @@ public final class PlaybackActivityMonitor
         }
         if (change) {
             dispatchPlaybackChange(false);
+        }
+    }
+
+    void updateAlarmRange(int min, int max) {
+        synchronized (mPlayerLock) {
+            if (mSavedAlarmVolume >= 0) {
+                mSavedAlarmVolume = VolumeSteps.rescale(mSavedAlarmVolume, min, mMaxAlarmVolume, max);
+            }
+            mMaxAlarmVolume = max;
+            if (mPrivilegedAlarmActiveCount > 0) {
+                AudioSystem.setStreamVolumeIndexAS(AudioSystem.STREAM_ALARM, max, false,
+                        AudioSystem.DEVICE_OUT_SPEAKER);
+            }
         }
     }
 

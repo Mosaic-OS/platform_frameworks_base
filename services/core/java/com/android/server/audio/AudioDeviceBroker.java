@@ -1233,7 +1233,11 @@ public class AudioDeviceBroker {
     }
 
     /*package*/ void postSetHearingAidVolumeIndex(int index, int streamType) {
-        sendIIMsgNoDelay(MSG_II_SET_HEARING_AID_VOLUME, SENDMSG_REPLACE, index, streamType);
+        // Resolve gain before queueing so a later range change cannot reinterpret the index.
+        float gain = AudioSystem.getStreamVolumeDB(streamType, index / 10, AudioSystem.DEVICE_OUT_HEARING_AID);
+        if (!Float.isNaN(gain)) {
+            sendIIMsgNoDelay(MSG_II_SET_HEARING_AID_VOLUME, SENDMSG_REPLACE, index, (int) gain);
+        }
     }
 
      /*package*/ void postSetLeAudioVolumeIndex(int index, int maxIndex, int streamType) {

@@ -1352,6 +1352,7 @@ public class VolumeDialogControllerImpl implements VolumeDialogController, Dumpa
 
         public void init() {
             final IntentFilter filter = new IntentFilter();
+            filter.addAction(AudioManager.ACTION_MAX_CHANGED);
             filter.addAction(AudioManager.VOLUME_CHANGED_ACTION);
             filter.addAction(AudioManager.STREAM_DEVICES_CHANGED_ACTION);
             filter.addAction(AudioManager.STREAM_MUTE_CHANGED_ACTION);
@@ -1370,7 +1371,9 @@ public class VolumeDialogControllerImpl implements VolumeDialogController, Dumpa
         public void onReceive(Context context, Intent intent) {
             final String action = intent.getAction();
             boolean changed = false;
-            if (action.equals(AudioManager.VOLUME_CHANGED_ACTION)) {
+            if (AudioManager.ACTION_MAX_CHANGED.equals(action)) {
+                onGetStateW();
+            } else if (action.equals(AudioManager.VOLUME_CHANGED_ACTION)) {
                 final int stream = intent.getIntExtra(AudioManager.EXTRA_VOLUME_STREAM_TYPE,
                         STREAM_UNKNOWN);
                 final int oldLevel = intent

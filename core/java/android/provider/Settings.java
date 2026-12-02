@@ -16927,6 +16927,66 @@ public final class Settings {
         public static final String MODE_RINGER = "mode_ringer";
 
         /**
+         * Media volume step count, from the device default through 100.
+         * @hide
+         */
+        public static final String MAX_MUSIC_VOLUME = "max_music_volume";
+
+        /**
+         * Device default media volume step count published by the audio service.
+         * @hide
+         */
+        public static final String DEFAULT_MAX_MUSIC_VOLUME = "default_max_music_volume";
+
+        /**
+         * Voice call volume step count, from the device default through 100.
+         * @hide
+         */
+        public static final String MAX_CALL_VOLUME = "max_call_volume";
+
+        /**
+         * Device default voice call volume step count published by the audio service.
+         * @hide
+         */
+        public static final String DEFAULT_MAX_CALL_VOLUME = "default_max_call_volume";
+
+        /**
+         * Ring volume step count, from the device default through 100.
+         * @hide
+         */
+        public static final String MAX_RING_VOLUME = "max_ring_volume";
+
+        /**
+         * Device default ring volume step count published by the audio service.
+         * @hide
+         */
+        public static final String DEFAULT_MAX_RING_VOLUME = "default_max_ring_volume";
+
+        /**
+         * Notification volume step count, from the device default through 100.
+         * @hide
+         */
+        public static final String MAX_NOTIFICATION_VOLUME = "max_notification_volume";
+
+        /**
+         * Device default notification volume step count published by the audio service.
+         * @hide
+         */
+        public static final String DEFAULT_MAX_NOTIFICATION_VOLUME = "default_max_notification_volume";
+
+        /**
+         * Alarm volume step count, from the device default through 100.
+         * @hide
+         */
+        public static final String MAX_ALARM_VOLUME = "max_alarm_volume";
+
+        /**
+         * Device default alarm volume step count published by the audio service.
+         * @hide
+         */
+        public static final String DEFAULT_MAX_ALARM_VOLUME = "default_max_alarm_volume";
+
+        /**
          * Whether or not Alarm stream should always be muted with Ringer.
          *
          * @hide
