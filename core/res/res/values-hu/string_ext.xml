@@ -21,4 +21,6 @@
     <string name="notif_storage_dcl_title">%1$s megpróbált DCL-t végrehajtani tárhelyen keresztül</string>
     <string name="usb_port_security_error_title">Az USB-C port biztonsági funkciója meghibásodott</string>
 	<string name="clipboard_access_blocked">A(z) %1$s alkalmazás számára blokkolva lett a vágólap hozzáférés</string>
+    <string name="notif_eol_device_title">Ennek az eszközmodellnek lejárt a támogatása</string>
+    <string name="notif_eol_device_text">Ez az eszköz %1$s után már nem kap teljes körű biztonsági frissítéseket, és az operációs rendszertől függetlenül már nem biztonságos a használata. A MosaicOS a GrapheneOS-hez hasonlóan továbbra is kiterjesztett támogatást biztosít, azonban firmware- és illesztőprogram-frissítéseket már nem tud nyújtani. Az eszköz mielőbbi cseréje erősen ajánlott. További információkért koppintson ide.</string>
 </resources>

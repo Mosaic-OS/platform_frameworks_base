@@ -141,5 +141,9 @@
         <public name="deprecated_abi_message_grapheneos"/>
         <!-- @hide -->
         <public name="clipboard_access_blocked"/>
+        <!-- @hide -->
+        <public name="notif_eol_device_title"/>
+        <!-- @hide -->
+        <public name="notif_eol_device_text"/>
     </staging-public-group>
 </resources>

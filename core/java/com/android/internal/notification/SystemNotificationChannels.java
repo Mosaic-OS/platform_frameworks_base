@@ -314,8 +314,7 @@ public class SystemNotificationChannels {
         channel(ctx, SYSTEM_JOURNAL, R.string.notif_ch_system_journal,
             NotificationManager.IMPORTANCE_HIGH, true, dest);
 
-        channel(ctx, DEVICE_IS_EOL,
-                "This device model is now end-of-life",
+        channel(ctx, DEVICE_IS_EOL, R.string.notif_eol_device_title,
                 NotificationManager.IMPORTANCE_HIGH, true, dest).setBlockable(true);
     }
 

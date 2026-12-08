@@ -5,6 +5,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.icu.text.DateFormat;
 import android.net.Uri;
 import android.os.Build;
 import android.os.UserHandle;
@@ -13,16 +14,19 @@ import com.android.internal.R;
 import com.android.internal.messages.nano.SystemMessageProto;
 import com.android.internal.notification.SystemNotificationChannels;
 
+import java.time.YearMonth;
+import java.util.GregorianCalendar;
+
 class EolDeviceNotification {
 
     static void maybeShow(Context ctx) {
         String eolDate;
         switch (Build.DEVICE) {
             case "oriole":
-                eolDate = "October 2026";
+                eolDate = "2026-10";
                 break;
             case "raven":
-                eolDate = "October 2026";
+                eolDate = "2026-10";
                 break;
             default:
                 return;
@@ -30,17 +34,18 @@ class EolDeviceNotification {
 
         var b = new Notification.Builder(ctx, SystemNotificationChannels.DEVICE_IS_EOL);
         b.setSmallIcon(R.drawable.stat_sys_warning);
-        b.setContentTitle("This device model is now end-of-life");
+        b.setContentTitle(ctx.getString(R.string.notif_eol_device_title));
 
-        String text = "This device stopped receiving full security updates after " + eolDate +
-                " and isn't safe to use anymore regardless of OS choice. GrapheneOS still " +
-                "provides legacy extended support releases but can no longer provide firmware " +
-                "or most driver updates. It's strongly recommended to replace it as soon as " +
-                "possible. Tap to see more info.";
+        var eolMonth = YearMonth.parse(eolDate);
+        var locale = ctx.getResources().getConfiguration().getLocales().get(0);
+        String localizedDate = DateFormat.getInstanceForSkeleton(DateFormat.YEAR_MONTH, locale)
+                .format(new GregorianCalendar(eolMonth.getYear(), eolMonth.getMonthValue() - 1, 1)
+                        .getTime());
+        String text = ctx.getString(R.string.notif_eol_device_text, localizedDate);
 
         b.setStyle(new Notification.BigTextStyle().bigText(text));
 
-        var link = new Intent(Intent.ACTION_VIEW, Uri.parse("https://grapheneos.org/faq#supported-devices"));
+        var link = new Intent(Intent.ACTION_VIEW, Uri.parse("https://mosaicos.io/pixel-6-and-pixel-6-pro/"));
         b.setContentIntent(PendingIntent.getActivity(ctx, 0, link, PendingIntent.FLAG_IMMUTABLE));
 
         b.setVisibility(Notification.VISIBILITY_PUBLIC);
