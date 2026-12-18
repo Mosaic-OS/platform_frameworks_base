@@ -16,6 +16,7 @@
 
 package com.android.systemui.clock.ui.composable
 
+import android.graphics.Typeface
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,7 +38,10 @@ fun Clock(
     Text(
         text = clockViewModel.clockTexts.clockText,
         color = textColor,
-        style = textStyle,
+        // The same digits as TextView uses for Inter.
+        style =
+            if (Typeface.getFontName() == "inter") textStyle.copy(fontFeatureSettings = "ss01")
+            else textStyle,
         maxLines = 1,
         softWrap = false,
         modifier = modifier,
