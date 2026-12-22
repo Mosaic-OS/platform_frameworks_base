@@ -17,6 +17,7 @@
 package com.android.systemui.scene.ui.viewmodel
 
 import android.annotation.StringRes
+import android.provider.Settings
 import android.view.MotionEvent
 import android.view.WindowInsetsController
 import androidx.core.view.WindowInsetsCompat
@@ -52,6 +53,7 @@ import com.android.systemui.scene.shared.model.TransitionKeys
 import com.android.systemui.scene.ui.composable.Overlay
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
+import com.android.systemui.shared.settings.data.repository.SecureSettingsRepository
 import com.android.systemui.statusbar.core.StatusBarForDesktop
 import com.android.systemui.statusbar.domain.interactor.RemoteInputInteractor
 import com.android.systemui.statusbar.notification.domain.interactor.NotificationContainerInteractor
@@ -98,6 +100,7 @@ constructor(
     lockscreenNotificationsShadeViewModelFactory: LockscreenNotificationsShadeViewModel.Factory,
     navigationInteractor: NavigationInteractor,
     private val bouncerInteractor: Lazy<BouncerInteractor>,
+    secureSettingsRepository: SecureSettingsRepository,
 ) : HydratedActivatable() {
 
     /** The scene that should be rendered. */
@@ -156,6 +159,23 @@ constructor(
      */
     val useSplitEdgeGestureDetection: Boolean
         get() = shadeModeInteractor.isDualShade
+
+    private val quickPulldownSetting: Int by
+        secureSettingsRepository
+            .intSetting(
+                Settings.Secure.STATUS_BAR_QUICK_QS_PULLDOWN,
+                QuickPulldownSwipeDetector.MODE_OFF,
+            )
+            .hydratedStateOf(initialValue = QuickPulldownSwipeDetector.MODE_OFF)
+
+    /** The quick pulldown mode to use in the current scene. */
+    val quickPulldownMode: Int
+        get() =
+            if (currentScene == Scenes.Gone || currentScene == Scenes.Occluded) {
+                quickPulldownSetting
+            } else {
+                QuickPulldownSwipeDetector.MODE_OFF
+            }
 
     /** The height of the status bar, in pixels. */
     val statusBarHeightPx: Int by

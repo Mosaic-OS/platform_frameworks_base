@@ -75,6 +75,7 @@ import com.android.systemui.scene.shared.model.SceneDataSourceDelegator
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.scene.ui.view.SceneJankMonitor
 import com.android.systemui.scene.ui.view.SceneTransitionLatencyMonitor
+import com.android.systemui.scene.ui.viewmodel.QuickPulldownSwipeDetector
 import com.android.systemui.scene.ui.viewmodel.SceneContainerSwipeDetector
 import com.android.systemui.scene.ui.viewmodel.SceneContainerViewModel
 import com.android.systemui.statusbar.notification.stack.ui.viewbinder.SharedNotificationContainerBinderNotifier
@@ -315,6 +316,7 @@ private fun InternalSceneContainer(
         rememberSwipeSourceDetector(
             statusBarHeightPx = viewModel.statusBarHeightPx,
             useSplitEdgeGesture = viewModel.useSplitEdgeGestureDetection,
+            viewModel = viewModel,
         )
 
     val aodOrDozing = viewModel.isAodOrDozing
@@ -478,13 +480,20 @@ private fun InternalSceneContainer(
 private fun rememberSwipeSourceDetector(
     statusBarHeightPx: Int,
     useSplitEdgeGesture: Boolean,
+    viewModel: SceneContainerViewModel,
 ): SwipeSourceDetector {
     val layoutDirection = LocalLayoutDirection.current
     val localResources = LocalResources.current
     val ltrSplitRatio =
         ResourcesCompat.getFloat(localResources, R.dimen.config_invocationGestureSplitRatio)
 
-    return remember(statusBarHeightPx, useSplitEdgeGesture, layoutDirection, ltrSplitRatio) {
+    return remember(
+        statusBarHeightPx,
+        useSplitEdgeGesture,
+        layoutDirection,
+        ltrSplitRatio,
+        viewModel,
+    ) {
         val dynamicSizeEdgeDetector = DynamicSizeEdgeDetector { statusBarHeightPx }
         if (useSplitEdgeGesture) {
             val resolvedSplitRatio =
@@ -494,7 +503,11 @@ private fun rememberSwipeSourceDetector(
                 invocationGestureSplitRatio = resolvedSplitRatio,
             )
         } else {
-            dynamicSizeEdgeDetector
+            QuickPulldownSwipeDetector(
+                delegate = dynamicSizeEdgeDetector,
+                layoutDirection = layoutDirection,
+                mode = { viewModel.quickPulldownMode },
+            )
         }
     }
 }

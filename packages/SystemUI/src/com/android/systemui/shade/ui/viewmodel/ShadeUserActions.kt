@@ -24,6 +24,7 @@ import com.android.compose.animation.scene.UserActionResult
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.scene.shared.model.TransitionKeys.ToSplitShade
+import com.android.systemui.scene.ui.viewmodel.QuickPulldownCorner
 import com.android.systemui.scene.ui.viewmodel.SceneContainerArea
 
 private val singleShadeUserActionResult = UserActionResult(Scenes.Shade)
@@ -50,6 +51,16 @@ fun singleShadeActions(
                         }
                 )
                 add(swipeDownFromTopEdge(pointerCount = 2) to quickSettingsSceneUserActionResult)
+                if (requireTwoPointersForTopEdgeForQs) {
+                    for (pointerCount in 1..2) {
+                        add(
+                            Swipe.Down(
+                                pointerCount = pointerCount,
+                                fromSource = QuickPulldownCorner,
+                            ) to quickSettingsSceneUserActionResult
+                        )
+                    }
+                }
             }
         }
         .toTypedArray()
