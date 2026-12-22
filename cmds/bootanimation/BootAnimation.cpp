@@ -19,6 +19,7 @@
 #define LOG_TAG "BootAnimation"
 #define ATRACE_TAG ATRACE_TAG_GRAPHICS
 
+#include <algorithm>
 #include <filesystem>
 #include <vector>
 #include <string>
@@ -275,33 +276,29 @@ void BootAnimation::TextureLoadThread::start() {
 void BootAnimation::TextureLoadThread::addFileMap(FileMap* map, bool premultiplyAlpha,
         bool decodeOpaqueImageTo565) {
     std::unique_lock<std::mutex> lock(mLock);
-    mLoadQueue.push({map, premultiplyAlpha, decodeOpaqueImageTo565});
+    mLoadQueue.push_back({map, premultiplyAlpha, decodeOpaqueImageTo565});
     mLoadCondition.notify_one();
 }
 
 std::shared_ptr<BootAnimation::Animation::DecodedImage>
 BootAnimation::TextureLoadThread::getDecodedImage(const FileMap* fileMap) {
     std::unique_lock<std::mutex> lock(mLock);
+    // Frames are requested in queue order, so anything still ahead belongs to a part that exit
+    // cut short and would otherwise block this thread's bounded decoded queue forever.
+    const auto request = std::find_if(mLoadQueue.begin(), mLoadQueue.end(),
+            [fileMap](const LoadRequest& r) { return r.map == fileMap; });
+    if (request != mLoadQueue.end()) {
+        mLoadQueue.erase(mLoadQueue.begin(), request);
+    }
     while (true) {
-        mDecodedCondition.wait(lock, [this, fileMap] {
-            if (exitPending()) return true;
-            for (const auto& img : mDecodedQueue) {
-                if (img->fileMap == fileMap) return true;
-            }
-            return false;
-        });
+        mDecodedCondition.wait(lock, [this] { return exitPending() || !mDecodedQueue.empty(); });
         if (exitPending()) return nullptr;
 
-        for (auto it = mDecodedQueue.begin(); it != mDecodedQueue.end(); ++it) {
-            if ((*it)->fileMap == fileMap) {
-                auto image = *it;
-                mDecodedQueue.erase(it);
-                mDecodedCondition.notify_one();
-                return image;
-            }
-        }
+        auto image = mDecodedQueue.front();
+        mDecodedQueue.pop_front();
+        mDecodedCondition.notify_one();
+        if (image->fileMap == fileMap) return image;
     }
-    return nullptr;
 }
 
 bool BootAnimation::TextureLoadThread::threadLoop() {
@@ -311,7 +308,7 @@ bool BootAnimation::TextureLoadThread::threadLoop() {
         mLoadCondition.wait(lock, [this] { return exitPending() || !mLoadQueue.empty(); });
         if (exitPending()) return false;
         request = mLoadQueue.front();
-        mLoadQueue.pop();
+        mLoadQueue.pop_front();
     }
 
     auto image = std::make_shared<Animation::DecodedImage>();
@@ -1872,11 +1869,12 @@ bool BootAnimation::playAnimation(const Animation& animation) {
                     glEnableVertexAttribArray(uvLocation);
                     glVertexAttribPointer(uvLocation, 2, GL_FLOAT, GL_FALSE, 0, quadUVs);
 
-                    // Keep the canvas at its original size on larger displays,
-                    // including a Fold's inner display. Shrink uniformly if needed.
-                    const float canvasScale = std::min({
-                            1.0f, static_cast<float>(display.width) / animation.width,
-                            static_cast<float>(display.height) / animation.height});
+                    // Scale uniformly to cover the display so the animation occupies the same
+                    // fraction of every panel instead of being drawn at its declared pixel size.
+                    const float canvasScale = animation.width > 0 && animation.height > 0
+                            ? std::max(static_cast<float>(display.width) / animation.width,
+                                       static_cast<float>(display.height) / animation.height)
+                            : 1.0f;
                     const GLfloat canvasX = animation.width * canvasScale / display.width;
                     const GLfloat canvasY = animation.height * canvasScale / display.height;
                     const GLfloat canvasPositions[] = {

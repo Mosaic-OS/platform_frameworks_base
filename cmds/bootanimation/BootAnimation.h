@@ -206,7 +206,7 @@ public:
         std::mutex mLock;
         std::condition_variable mLoadCondition;
         std::condition_variable mDecodedCondition;
-        std::queue<LoadRequest> mLoadQueue;
+        std::deque<LoadRequest> mLoadQueue;
         std::deque<std::shared_ptr<Animation::DecodedImage>> mDecodedQueue;
     };
 
