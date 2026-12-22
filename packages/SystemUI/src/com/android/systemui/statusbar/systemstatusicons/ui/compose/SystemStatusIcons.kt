@@ -19,9 +19,11 @@ package com.android.systemui.statusbar.systemstatusicons.ui.compose
 import android.content.Context
 import android.graphics.drawable.Drawable
 import android.os.UserHandle
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +39,7 @@ import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.pipeline.mobile.ui.compose.MobileIcons
 import com.android.systemui.statusbar.pipeline.wifi.ui.compose.WifiIcon
+import com.android.systemui.statusbar.policy.NetworkTraffic
 import com.android.systemui.statusbar.shared.ui.compose.StatusBarIcon
 import com.android.systemui.statusbar.systemstatusicons.domain.interactor.SystemStatusIconBlocklistInteractor
 import com.android.systemui.statusbar.systemstatusicons.shared.LocalSharedSystemStatusIconCache
@@ -46,6 +49,8 @@ import com.android.systemui.statusbar.systemstatusicons.ui.viewmodel.SystemStatu
 /**
  * Composable that displays the system status icons. This does not handle any spacing or alignment.
  * That is expected to be done in a container composable like a Row.
+ *
+ * @param networkTrafficLocation the [NetworkTraffic] location to show the network speed for, if any
  */
 @Composable
 fun SystemStatusIcons(
@@ -53,6 +58,7 @@ fun SystemStatusIcons(
     systemStatusIconBlocklistInteractor: SystemStatusIconBlocklistInteractor,
     tint: Color,
     modifier: Modifier = Modifier,
+    @NetworkTraffic.LocationInt networkTrafficLocation: Int? = null,
 ) {
     val context = LocalContext.current
     val viewModel =
@@ -60,6 +66,24 @@ fun SystemStatusIcons(
             viewModelFactory.create(context, systemStatusIconBlocklistInteractor)
         }
 
+    if (
+        networkTrafficLocation != null && viewModel.isNetworkTrafficShown(networkTrafficLocation)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
+            NetworkTrafficIndicator(location = networkTrafficLocation, tint = tint)
+            StatusIconsRow(viewModel, tint, Modifier.weight(1f, fill = false))
+        }
+    } else {
+        StatusIconsRow(viewModel, tint, modifier)
+    }
+}
+
+@Composable
+private fun StatusIconsRow(
+    viewModel: SystemStatusIconsViewModel,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
     val visibleIcons = viewModel.iconViewModels
     if (visibleIcons.isNotEmpty()) {
         CompositionLocalProvider(

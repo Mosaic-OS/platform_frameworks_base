@@ -137,6 +137,7 @@ import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.MobileIconsVi
 import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.ShadeCarrierGroupMobileIconViewModel
 import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.ShadeCarrierGroupMobileIconViewModelKairos
 import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.composeWrapper
+import com.android.systemui.statusbar.policy.NetworkTraffic
 import com.android.systemui.statusbar.systemstatusicons.SystemStatusIconsInCompose
 import com.android.systemui.statusbar.systemstatusicons.domain.interactor.SystemStatusIconBlocklistInteractor
 import com.android.systemui.statusbar.systemstatusicons.ui.compose.SystemStatusIcons
@@ -530,6 +531,7 @@ fun ContentScope.ExpandedShadeHeader(
                         foregroundColor = textColor.toArgb(),
                         backgroundColor = ShadeHeader.Colors.inverseTextColor.toArgb(),
                         modifier = Modifier.padding(end = paddingEnd).weight(1f, fill = false),
+                        networkTrafficLocation = NetworkTraffic.LOCATION_QS_HEADER,
                     )
                     BatteryInfo(
                         viewModel = viewModel,
@@ -1060,6 +1062,7 @@ private fun ContentScope.StatusIcons(
     @ColorInt foregroundColor: Int,
     @ColorInt backgroundColor: Int,
     modifier: Modifier = Modifier,
+    @NetworkTraffic.LocationInt networkTrafficLocation: Int? = null,
 ) {
     val statusIconContext = LocalStatusIconContext.current
     val iconContainer = statusIconContext.iconContainer(contentKey)
@@ -1074,6 +1077,7 @@ private fun ContentScope.StatusIcons(
             systemStatusIconBlocklistInteractor = systemStatusIconBlocklistInteractor,
             tint = Color(foregroundColor),
             modifier = modifier.padding(end = 3.dp),
+            networkTrafficLocation = networkTrafficLocation,
         )
     } else {
         val isTransitioning: Boolean by remember {

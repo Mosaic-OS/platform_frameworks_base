@@ -154,6 +154,7 @@ import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.HomeStatusBar
 import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.HomeStatusBarViewModel.HomeStatusBarViewModelFactory
 import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.LargeScreenStatusBarViewModel
 import com.android.systemui.statusbar.policy.Clock
+import com.android.systemui.statusbar.policy.NetworkTraffic
 import com.android.systemui.statusbar.systemstatusicons.SystemStatusIconsInCompose
 import com.android.systemui.statusbar.systemstatusicons.domain.interactor.SystemStatusIconBlocklistInteractor
 import com.android.systemui.statusbar.systemstatusicons.ui.compose.SystemStatusIcons
@@ -956,6 +957,7 @@ fun SystemStatusIconsContainer(
                         with(relativeLayoutBounds.boundsInScreen) { Rect(left, top, right, bottom) }
                 },
             systemStatusIconBlocklistInteractor = systemStatusIconBlockListInteractor,
+            networkTrafficLocation = NetworkTraffic.LOCATION_STATUSBAR,
         )
 
         val height = dimensionResource(R.dimen.status_bar_composable_battery_icon_height)

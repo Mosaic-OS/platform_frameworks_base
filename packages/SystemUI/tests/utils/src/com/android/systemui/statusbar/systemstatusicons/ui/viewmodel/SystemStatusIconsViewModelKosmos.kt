@@ -33,6 +33,7 @@ import com.android.systemui.display.data.repository.displayRepository
 import com.android.systemui.display.data.repository.displaySubcomponentPerDisplayRepository
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.audio.audioManager
+import com.android.systemui.shared.settings.data.repository.systemSettingsRepository
 import com.android.systemui.statusbar.getCommandQueueCallback
 import com.android.systemui.statusbar.pipeline.airplane.data.repository.airplaneModeRepository
 import com.android.systemui.statusbar.pipeline.mobile.domain.interactor.fakeMobileIconsInteractor
@@ -110,6 +111,7 @@ val Kosmos.systemStatusIconsViewModelFactory by
                     vpnIconViewModel = vpnIconViewModel,
                     wifiIconViewModel = wifiIconViewModel,
                     zenModeIconViewModel = zenModeIconViewModel,
+                    systemSettingsRepository = systemSettingsRepository,
                 )
         }
     }

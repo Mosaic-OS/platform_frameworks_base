@@ -17,12 +17,15 @@
 package com.android.systemui.statusbar.systemstatusicons.ui.viewmodel
 
 import android.content.Context
+import android.provider.Settings
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import com.android.app.displaylib.PerDisplayRepository
 import com.android.internal.statusbar.StatusBarIcon
 import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent
 import com.android.systemui.lifecycle.HydratedActivatable
+import com.android.systemui.shared.settings.data.repository.SystemSettingsRepository
+import com.android.systemui.statusbar.policy.NetworkTraffic
 import com.android.systemui.statusbar.systemstatusicons.SystemStatusIconsInCompose
 import com.android.systemui.statusbar.systemstatusicons.airplane.ui.viewmodel.AirplaneModeIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.alarm.ui.viewmodel.NextAlarmIconViewModel
@@ -63,6 +66,9 @@ interface SystemStatusIconsViewModel {
     /** Cache for shared system status icons. */
     val sharedSystemStatusIconCache: SharedSystemStatusIconCache
 
+    /** Whether the network traffic monitor is turned on for [location]. */
+    fun isNetworkTrafficShown(@NetworkTraffic.LocationInt location: Int): Boolean = false
+
     interface Factory {
         fun create(
             context: Context,
@@ -96,6 +102,7 @@ constructor(
     vpnIconViewModel: VpnIconViewModel,
     wifiIconViewModel: WifiIconViewModel,
     zenModeIconViewModel: ZenModeIconViewModel,
+    systemSettingsRepository: SystemSettingsRepository,
 ) : HydratedActivatable(), SystemStatusIconsViewModel {
 
     init {
@@ -176,6 +183,21 @@ constructor(
         externalSystemStatusIconInteractor.icons
             .map { icons -> icons.map { ExternalIconViewModel(it.slotName, it.icon) } }
             .hydratedStateOf(initialValue = emptyList())
+
+    private val isNetworkTrafficEnabled: Boolean by
+        systemSettingsRepository
+            .boolSetting(Settings.System.NETWORK_TRAFFIC_STATE)
+            .hydratedStateOf(initialValue = false)
+
+    private val networkTrafficLocation: Int by
+        systemSettingsRepository
+            .intSetting(Settings.System.NETWORK_TRAFFIC_VIEW_LOCATION)
+            .hydratedStateOf(initialValue = NetworkTraffic.LOCATION_STATUSBAR)
+
+    override fun isNetworkTrafficShown(location: Int): Boolean =
+        isNetworkTrafficEnabled &&
+            (networkTrafficLocation == location ||
+                networkTrafficLocation == NetworkTraffic.LOCATION_BOTH)
 
     @AssistedFactory
     interface Factory : SystemStatusIconsViewModel.Factory {

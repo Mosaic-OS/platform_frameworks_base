@@ -73,6 +73,7 @@ import com.android.systemui.statusbar.phone.domain.interactor.IsAreaDark
 import com.android.systemui.statusbar.pipeline.battery.ui.composable.UnifiedBattery
 import com.android.systemui.statusbar.pipeline.battery.ui.viewmodel.BatteryViewModel
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.WithAdaptiveTint
+import com.android.systemui.statusbar.policy.NetworkTraffic
 import com.android.systemui.statusbar.systemstatusicons.SystemStatusIconsInCompose
 import com.android.systemui.statusbar.systemstatusicons.domain.interactor.SystemStatusIconBlocklistInteractor
 import com.android.systemui.statusbar.systemstatusicons.ui.compose.SystemStatusIcons
@@ -286,6 +287,7 @@ private fun SystemStatusIconsContainer(
                     bounds =
                         with(relativeLayoutBounds.boundsInScreen) { Rect(left, top, right, bottom) }
                 },
+            networkTrafficLocation = NetworkTraffic.LOCATION_STATUSBAR,
         )
 
         val batteryViewModel =

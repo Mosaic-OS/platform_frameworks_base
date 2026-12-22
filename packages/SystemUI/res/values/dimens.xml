@@ -2352,6 +2352,11 @@
     <dimen name="usb_device_dialog_icon_size">32dp</dimen>
     <!-- Usb Device Dialog values end -->
 
+    <!-- Network traffic monitor -->
+    <dimen name="net_traffic_multi_text_size">8dp</dimen>
+    <dimen name="net_traffic_txt_img_padding">4dp</dimen>
+    <!-- Usb Device Dialog values end -->
+
     <!-- USB authorization dialog values -->
     <dimen name="usb_auth_dialog_min_width">356dp</dimen>
     <dimen name="usb_auth_dialog_max_width">520dp</dimen>
