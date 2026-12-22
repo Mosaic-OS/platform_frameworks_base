@@ -58,6 +58,7 @@ data class InstallUserActionRequired(
     val registeredAppStoreInfo: PackageInstaller.RegisteredAppStoreInfo? = null,
     val isInstallingRegisteredAppStore: Boolean = false,
     val packageInfo: PackageInfo? = null,
+    val bundleVersion: String? = null,
 ) : InstallStage(STAGE_USER_ACTION_REQUIRED) {
 
     val appIcon: Drawable?
@@ -119,6 +120,7 @@ data class InstallSuccess(
      */
     val resultIntent: Intent? = null,
     val isInstallingRegisteredAppStore: Boolean = false,
+    val bundleHasObb: Boolean = false,
 ) : InstallStage(STAGE_SUCCESS) {
 
     val appIcon: Drawable?
@@ -141,6 +143,7 @@ data class InstallFailed(
     val resultIntent: Intent? = null,
     val isInstallingRegisteredAppStore: Boolean = false,
     val isAppUpdating: Boolean = false,
+    val bundleInstall: Boolean = false,
 ) : InstallStage(STAGE_FAILED) {
 
     val appIcon: Drawable?
@@ -170,6 +173,7 @@ data class InstallAborted(
     val resultIntent: Intent? = null,
     val activityResultCode: Int = Activity.RESULT_CANCELED,
     val errorDialogType: Int? = DLG_NONE,
+    val bundleErrorRes: Int = 0,
 ) : InstallStage(STAGE_ABORTED) {
 
     companion object {
