@@ -5445,6 +5445,9 @@
     <string name="qs_data_switch_changed_2">Switch data card to SIM 2.</string>
     <string name="qs_data_switch_text_1">SIM 1</string>
     <string name="qs_data_switch_text_2">SIM 2</string>
+	
+	<!-- Profile inbox target picker -->
+    <string name="profile_inbox_not_running">Not running</string>
 
     <!-- Supervision Lockscreen Scene -->
     <!-- Label for the supervision scene bonus time button. [CHAR LIMIT=NONE] -->

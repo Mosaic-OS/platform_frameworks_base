@@ -97,7 +97,7 @@
 
     <!-- The default tiles to display in QuickSettings after the internet tile split-->
     <string name="quick_settings_tiles_default_split" translatable="false">
-        wifi,bt,cell,airplane,dnd,flashlight,rotation,alarm,screenrecord,battery,mictoggle,cameratoggle,location
+        wifi,bt,cell,airplane,dnd,flashlight,rotation,profile_inbox,screenrecord,battery,mictoggle,cameratoggle,location
     </string>
 
     <!-- The default large tiles in Quick Settings after the internet tile split -->
@@ -118,7 +118,7 @@
 
     <!-- Tiles native to System UI -->
     <string name="quick_settings_tiles_stock" translatable="false">
-        internet,wifi,bt,flashlight,dnd,modes_dnd,alarm,airplane,controls,wallet,rotation,battery,batteryShare,cast,screenrecord,mictoggle,cameratoggle,location,nfc,hotspot,inversion,saver,dark,work,night,reverse,reduce_brightness,qr_code_scanner,onehanded,color_correction,font_scaling,record_issue,hearing_devices,notes,cell,battery_charging,ime,wireless_connected_displays,camera,dataswitch
+        internet,wifi,bt,flashlight,dnd,modes_dnd,alarm,airplane,controls,wallet,rotation,battery,batteryShare,cast,screenrecord,mictoggle,cameratoggle,location,nfc,hotspot,inversion,saver,dark,work,night,reverse,reduce_brightness,qr_code_scanner,onehanded,color_correction,font_scaling,record_issue,hearing_devices,notes,cell,battery_charging,ime,wireless_connected_displays,camera,dataswitch,profile_inbox
     </string>
 
     <!-- The tiles to display in QuickSettings -->

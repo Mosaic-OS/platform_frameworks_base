@@ -34,6 +34,7 @@ import com.android.systemui.qs.tiles.AlarmTile
 import com.android.systemui.qs.tiles.BatteryShareTile
 import com.android.systemui.qs.tiles.CameraTile
 import com.android.systemui.qs.tiles.CameraToggleTile
+import com.android.systemui.qs.tiles.ProfileInboxTile
 import com.android.systemui.qs.tiles.FlashlightTile
 import com.android.systemui.qs.tiles.FlashlightTileWithLevel
 import com.android.systemui.qs.tiles.LocationTile
@@ -557,6 +558,22 @@ interface PolicyModule {
                 instanceId = uiEventLogger.getNewInstanceId(),
                 category = TileCategory.UTILITIES,
             )
+
+        /** Inject ProfileInbox tile config */
+        @Provides
+        @IntoMap
+        @StringKey(ProfileInboxTile.TILE_SPEC)
+        fun provideProfileInboxTileConfig(uiEventLogger: QsEventLogger): QSTileConfig =
+            QSTileConfig(
+                tileSpec = TileSpec.create(ProfileInboxTile.TILE_SPEC),
+                uiConfig =
+                    QSTileUIConfig.Resource(
+                        iconRes = R.drawable.ic_content_paste,
+                        labelRes = R.string.profile_inbox_title,
+                    ),
+                instanceId = uiEventLogger.getNewInstanceId(),
+                category = TileCategory.PRIVACY,
+            )
     }
 
     /** Inject LocationTile into tileMap in QSModule */
@@ -598,4 +615,10 @@ interface PolicyModule {
     @IntoMap
     @StringKey(CameraTile.TILE_SPEC)
     fun bindCameraTile(cameraTile: CameraTile): QSTileImpl<*>
+
+    /** Inject ProfileInboxTile into tileMap in QSModule */
+    @Binds
+    @IntoMap
+    @StringKey(ProfileInboxTile.TILE_SPEC)
+    fun bindProfileInboxTile(tile: ProfileInboxTile): QSTileImpl<*>
 }
