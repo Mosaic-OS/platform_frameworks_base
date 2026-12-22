@@ -60,6 +60,7 @@ object SubtitleArrayMapping {
         subtitleIdsMap["ime"] = R.array.tile_states_ime
         subtitleIdsMap["wireless_connected_displays"] =
             R.array.tile_states_wireless_connected_displays
+        subtitleIdsMap["blutilities"] = R.array.tile_states_blutilities
     }
 
     /** Get the subtitle resource id of the given tile */
