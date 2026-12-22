@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 The MosaicOS Project
+     SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="smooth_display_tile_title">Smooth display</string>
+    <string name="smooth_display_tile_rate">%1$d Hz</string>
+</resources>
