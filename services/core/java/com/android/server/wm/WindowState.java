@@ -308,6 +308,8 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
     final Session mSession;
     final IWindow mClient;
     final int mAppOp;
+    // Cache the owning user's key to avoid boxing in secure-window checks.
+    final Integer mScreenshotProtectionUserId;
     /**
      * Requested userId, if this does not equal the userId from {@link #getUid()}, then this window
      * is created for showing in another user.
@@ -1119,6 +1121,7 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
         mToken = token;
         mDisplayContent = token.mDisplayContent;
         mActivityRecord = mToken.asActivityRecord();
+        mScreenshotProtectionUserId = android.os.UserHandle.getUserId(s.mUid);
         mShowUserId = showUserId;
         mOwnerCanAddInternalSystemWindow = ownerCanAddInternalSystemWindow;
         mWindowId = new WindowId(this);
@@ -2053,7 +2056,12 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
             return false;
         }
 
-        if ((mAttrs.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0) {
+        if (mWmService.mScreenshotProtectionController.isBlockedLocked(this)) {
+            return true;
+        }
+
+        if ((mAttrs.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0
+                && !mWmService.mScreenshotProtectionController.isAllowedLocked(this)) {
             return true;
         }
 
