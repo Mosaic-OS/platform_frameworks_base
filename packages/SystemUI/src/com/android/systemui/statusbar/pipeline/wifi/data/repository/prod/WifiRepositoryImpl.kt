@@ -22,6 +22,7 @@ import android.net.wifi.ScanResult
 import android.net.wifi.WifiManager
 import android.os.UserHandle
 import android.telephony.SubscriptionManager
+import androidx.annotation.MainThread
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -57,11 +58,14 @@ import com.android.wifitrackerlib.WifiEntry
 import com.android.wifitrackerlib.WifiPickerTracker
 import java.util.concurrent.Executor
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -69,13 +73,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -211,20 +219,114 @@ constructor(
     private val _wifiToggleState = MutableStateFlow<WifiToggleState>(WifiToggleState.Normal)
     override val wifiToggleState: StateFlow<WifiToggleState> = _wifiToggleState.asStateFlow()
 
-    override val isWifiEnabled: StateFlow<Boolean> =
+    // Updated optimistically on toggle requests so rapid taps act on the requested state
+    // instead of the slower WifiPickerTracker callbacks.
+    private val _isWifiEnabled = MutableStateFlow(false)
+    override val isWifiEnabled: StateFlow<Boolean> = _isWifiEnabled.asStateFlow()
+
+    // A consumed request must not suppress a later equal request after an external Wi-Fi change.
+    private val wifiToggleRequests = Channel<WifiToggleRequest>(Channel.CONFLATED)
+
+    // Toggle bookkeeping is confined to the main thread, including confirmations and timeouts.
+    private var pendingToggleRequest: WifiToggleRequest? = null
+    private var pendingToggleResetJob: Job? = null
+    private var lastConfirmedWifiEnabled = false
+
+    private class WifiToggleRequest(val enabled: Boolean) {
+        // Tracker callbacks cannot acknowledge a request before its manager call has completed.
+        var submitted = false
+    }
+
+    private fun requestWifiToggle(enabled: Boolean) {
+        val request = WifiToggleRequest(enabled)
+        pendingToggleRequest = request
+        pendingToggleResetJob?.cancel()
+        pendingToggleResetJob =
+            scope.launch {
+                delay(PENDING_TOGGLE_TIMEOUT_MS)
+                resetPendingToggle(request)
+            }
+        _isWifiEnabled.value = enabled
+        wifiToggleRequests.trySend(request)
+    }
+
+    private fun resetPendingToggle(request: WifiToggleRequest) {
+        if (pendingToggleRequest !== request) return
+        pendingToggleRequest = null
+        pendingToggleResetJob?.cancel()
+        _isWifiEnabled.value = lastConfirmedWifiEnabled
+        cancelOptimisticToggleTimeoutJobs()
+        _wifiToggleState.value = WifiToggleState.Normal
+    }
+
+    init {
+        scope.launch {
+            for (request in wifiToggleRequests) {
+                val accepted =
+                    withContext(bgDispatcher) {
+                        val accepted =
+                            runWifiManagerOperation("setWifiEnabled") {
+                                wifiManager.setWifiEnabled(request.enabled)
+                            }
+                        if (accepted && request.enabled) {
+                            runWifiManagerOperation("scanForWifi") {
+                                wifiManager.stopRestrictingAutoJoinToSubscriptionId()
+                                wifiManager.startScan()
+                            }
+                        }
+                        accepted
+                    }
+                if (pendingToggleRequest === request) {
+                    if (accepted) {
+                        request.submitted = true
+                    } else {
+                        resetPendingToggle(request)
+                    }
+                }
+            }
+        }
+    }
+
+    init {
         wifiPickerTrackerInfo
             .map { it.state == WifiManager.WIFI_STATE_ENABLED }
             .distinctUntilChanged()
-            .onEach { enabled ->
-                // TODO: Find a better way to achieve this cancellation effect without introducing
-                // a Flow side-effect.
-                if (!enabled) {
-                    _wifiToggleState.value = WifiToggleState.Normal
-                    cancelOptimisticToggleTimeoutJobs()
-                }
-            }
             .logDiffsForTable(tableLogger, columnName = COL_NAME_IS_ENABLED, initialValue = false)
-            .stateIn(scope, SharingStarted.Eagerly, false)
+            .onEach { confirmed ->
+                lastConfirmedWifiEnabled = confirmed
+                updateWifiEnabled(confirmed)
+            }
+            .launchIn(scope)
+    }
+
+    private fun updateWifiEnabled(confirmed: Boolean) {
+        val pending = pendingToggleRequest
+        if (pending != null && (!pending.submitted || pending.enabled != confirmed)) return
+        pendingToggleRequest = null
+        pendingToggleResetJob?.cancel()
+        _isWifiEnabled.value = confirmed
+        if (!confirmed) {
+            _wifiToggleState.value = WifiToggleState.Normal
+            cancelOptimisticToggleTimeoutJobs()
+        }
+    }
+
+    private inline fun runWifiManagerOperation(operation: String, block: () -> Boolean): Boolean {
+        return try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RuntimeException) {
+            inputLogger.log(
+                TAG,
+                LogLevel.WARNING,
+                { str1 = operation },
+                { "Wi-Fi operation failed: $str1" },
+                exception = e,
+            )
+            false
+        }
+    }
 
     override val wifiNetwork: StateFlow<WifiNetworkModel> =
         wifiPickerTrackerInfo
@@ -386,11 +488,17 @@ constructor(
         return wifi.isDefault && !carrierMerged.isDefault
     }
 
+    @MainThread
     override fun pauseWifi() {
         cancelOptimisticToggleTimeoutJobs()
-        wifiManager.startRestrictingAutoJoinToSubscriptionId(
-            SubscriptionManager.getDefaultDataSubscriptionId()
-        )
+        scope.launch(bgDispatcher) {
+            runWifiManagerOperation("pauseWifi") {
+                wifiManager.startRestrictingAutoJoinToSubscriptionId(
+                    SubscriptionManager.getDefaultDataSubscriptionId()
+                )
+                true
+            }
+        }
         pauseWifiTimeoutJob = scope.launch {
             withTimeoutOrNull(WIFI_TOGGLE_OPTIMISTIC_PAUSE_TIMEOUT_MS) {
                 // Wait until wifi is no longer default
@@ -401,28 +509,46 @@ constructor(
         }
     }
 
-    override fun scanForWifi() {
+    private fun startScanningUiState() {
         cancelOptimisticToggleTimeoutJobs()
         _wifiToggleState.value = WifiToggleState.Scanning
-        wifiManager.stopRestrictingAutoJoinToSubscriptionId()
-        wifiManager.startScan()
         scanForWifiTimeoutJob = scope.launch {
             withTimeoutOrNull(WIFI_TOGGLE_OPTIMISTIC_SCANNING_TIMEOUT_MS) {
-                // Wait until wifi is connected and default
-                connectivityRepository.defaultConnections.first { it.isWifiDefault() }
+                merge(
+                        connectivityRepository.defaultConnections.filter {
+                            it.isWifiDefault()
+                        },
+                        wifiNetwork.filter { it is WifiNetworkModel.Active },
+                    )
+                    .first()
             }
             // Toggle is back to Normal
             _wifiToggleState.value = WifiToggleState.Normal
         }
     }
 
-    override fun enableWifi() {
-        wifiManager.setWifiEnabled(true)
-        scanForWifi()
+    @MainThread
+    override fun scanForWifi() {
+        startScanningUiState()
+        scope.launch(bgDispatcher) {
+            runWifiManagerOperation("scanForWifi") {
+                wifiManager.stopRestrictingAutoJoinToSubscriptionId()
+                wifiManager.startScan()
+            }
+        }
     }
 
+    @MainThread
+    override fun enableWifi() {
+        startScanningUiState()
+        requestWifiToggle(true)
+    }
+
+    @MainThread
     override fun disableWifi() {
-        wifiManager.setWifiEnabled(false)
+        cancelOptimisticToggleTimeoutJobs()
+        _wifiToggleState.value = WifiToggleState.Normal
+        requestWifiToggle(false)
     }
 
     private fun logOnWifiEntriesChanged(connectedEntry: WifiEntry?) {
@@ -524,5 +650,7 @@ constructor(
 
         @VisibleForTesting const val WIFI_TOGGLE_OPTIMISTIC_PAUSE_TIMEOUT_MS = 10_000L
         @VisibleForTesting const val WIFI_TOGGLE_OPTIMISTIC_SCANNING_TIMEOUT_MS = 10_000L
+
+        @VisibleForTesting const val PENDING_TOGGLE_TIMEOUT_MS = 10_000L
     }
 }

@@ -36,7 +36,6 @@ import com.android.systemui.statusbar.pipeline.wifi.data.repository.WifiReposito
 import javax.inject.Inject
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
 /** Handles wifi tile clicks. */
@@ -91,9 +90,9 @@ constructor(
         handleSecondaryClick(null, expandable)
 
     suspend fun handleSecondaryClick(model: WifiTileModel?, expandable: Expandable?) =
-        coroutineScope {
+        withContext(mainContext) {
             if (clickJob != null && clickJob?.isCompleted == false) {
-                return@coroutineScope
+                return@withContext
             }
 
             when (wifiRepository.wifiToggleState.value) {
@@ -110,7 +109,7 @@ constructor(
                                     wifiRepository.enableWifi()
                                 }
                             }
-                        return@coroutineScope
+                        return@withContext
                     } else {
                         wifiRepository.disableWifi()
                     }
