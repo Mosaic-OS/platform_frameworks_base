@@ -235,4 +235,7 @@ public abstract class LockSettingsInternal {
             byte[] authToken, boolean isFingerprint, boolean isStrongBiometric) {
         return false;
     }
+	
+    public abstract int getSecretProfileUserId();
+    public abstract boolean secretCredentialsExist();
 }
