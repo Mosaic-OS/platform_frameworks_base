@@ -56,4 +56,9 @@
     <string name="clipboard_access_blocked">%1$s was blocked from accessing your clipboard</string>
     <java-symbol type="string" name="clipboard_access_blocked" />
 
+    <string name="notif_eol_device_title">This device model is now end-of-life</string>
+    <java-symbol type="string" name="notif_eol_device_title" />
+    <string name="notif_eol_device_text">This device stopped receiving full security updates after %1$s and isn\'t safe to use anymore regardless of OS choice. MosaicOS will provide legacy extended support as long as GrapheneOS, but can no longer provide firmware or most driver updates. It\'s strongly recommended to replace it as soon as possible. Tap to see more info.</string>
+    <java-symbol type="string" name="notif_eol_device_text" />
+
 </resources>

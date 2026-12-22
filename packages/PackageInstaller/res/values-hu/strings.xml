@@ -130,6 +130,7 @@
     <string name="unarchive_clear_storage_button" msgid="1549537154535608744">"Tárhely ürítése"</string>
     <string name="unarchive_settings_button" msgid="3504171760009177425">"Beállítások"</string>
     <string name="close" msgid="5214897374055647996">"Bezárás"</string>
+    <string name="allow_network_permission_checkbox">Hálózati hozzáférés engedélyezése</string>
     <string name="bundle_error_invalid">Az alkalmazáscsomag sérült vagy nem támogatott formátumú. A titkosított és a régebbi APKM fájlok nem támogatottak.</string>
     <string name="bundle_error_encrypted">Az alkalmazáscsomag titkosított. A telepítéshez szerezzen be egy titkosítatlan APK készletet.</string>
     <string name="bundle_error_limit">Az alkalmazáscsomag túl nagy, vagy túl sok fájlt vagy metaadat bejegyzést tartalmaz.</string>
