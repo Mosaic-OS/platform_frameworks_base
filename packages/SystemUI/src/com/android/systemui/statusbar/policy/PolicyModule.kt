@@ -35,6 +35,7 @@ import com.android.systemui.qs.tiles.BatteryShareTile
 import com.android.systemui.qs.tiles.CameraTile
 import com.android.systemui.qs.tiles.BluetoothCodecTile
 import com.android.systemui.qs.tiles.CameraToggleTile
+import com.android.systemui.qs.tiles.BypassChargingTile
 import com.android.systemui.qs.tiles.ProfileInboxTile
 import com.android.systemui.qs.tiles.FlashlightTile
 import com.android.systemui.qs.tiles.FlashlightTileWithLevel
@@ -560,6 +561,20 @@ interface PolicyModule {
                 category = TileCategory.UTILITIES,
             )
 
+        @Provides
+        @IntoMap
+        @StringKey(BypassChargingTile.TILE_SPEC)
+        fun provideBypassChargingTileConfig(uiEventLogger: QsEventLogger): QSTileConfig =
+            QSTileConfig(
+                tileSpec = TileSpec.create(BypassChargingTile.TILE_SPEC),
+                uiConfig = QSTileUIConfig.Resource(
+                    iconRes = R.drawable.ic_bypass_charging,
+                    labelRes = R.string.bypass_charging_title,
+                ),
+                instanceId = uiEventLogger.getNewInstanceId(),
+                category = TileCategory.UTILITIES,
+            )
+
         /** Inject ProfileInbox tile config */
         @Provides
         @IntoMap
@@ -632,6 +647,11 @@ interface PolicyModule {
     @IntoMap
     @StringKey(CameraTile.TILE_SPEC)
     fun bindCameraTile(cameraTile: CameraTile): QSTileImpl<*>
+
+    @Binds
+    @IntoMap
+    @StringKey(BypassChargingTile.TILE_SPEC)
+    fun bindBypassChargingTile(tile: BypassChargingTile): QSTileImpl<*>
 
     /** Inject ProfileInboxTile into tileMap in QSModule */
     @Binds
