@@ -39,6 +39,9 @@ public class ExtSettings {
     public static final BoolSetting SCREENSHOT_TIMESTAMP_EXIF = new BoolSetting(
             Setting.Scope.PER_USER, Settings.Secure.SCREENSHOT_TIMESTAMP_EXIF, false);
 
+    public static final BoolSetting FINGERPRINT_SINGLE_ATTEMPT = new BoolSetting(
+            Setting.Scope.PER_USER, Settings.Secure.FINGERPRINT_SINGLE_ATTEMPT, false);
+
     public static final BoolSysProperty ALLOW_GOOGLE_APPS_SPECIAL_ACCESS_TO_ACCELERATORS = new BoolSysProperty(
             // also accessed in native code, in frameworks/native/cmds/servicemanager/Access.cpp
             "persist.sys.allow_google_apps_special_access_to_accelerators", true);

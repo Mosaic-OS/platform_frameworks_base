@@ -7530,6 +7530,10 @@ public final class Settings {
 
         @Hide
         @Protected(read = KnownSystemPackage.SYSTEM_UI, readWrite = KnownSystemPackage.SETTINGS)
+        public static final String FINGERPRINT_SINGLE_ATTEMPT = "fingerprint_single_attempt";
+
+        @Hide
+        @Protected(read = KnownSystemPackage.SYSTEM_UI, readWrite = KnownSystemPackage.SETTINGS)
         public static final String SCRAMBLE_PIN_LAYOUT_PRIMARY =
                 "lockscreen_scramble_pin_layout";
         @Hide
