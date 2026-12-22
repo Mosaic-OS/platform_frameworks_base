@@ -38,6 +38,11 @@ public class GlobalSettings {
      * NOTE: All settings which are backed up should have a corresponding validator.
      */
     public static final String[] SETTINGS_TO_BACKUP = {
+        Settings.Global.MAX_MUSIC_VOLUME,
+        Settings.Global.MAX_CALL_VOLUME,
+        Settings.Global.MAX_RING_VOLUME,
+        Settings.Global.MAX_NOTIFICATION_VOLUME,
+        Settings.Global.MAX_ALARM_VOLUME,
         Settings.Global.CONNECTED_APPS_ALLOWED_PACKAGES,
         Settings.Global.CONNECTED_APPS_DISALLOWED_PACKAGES,
         Settings.Global.APPLY_RAMPING_RINGER,

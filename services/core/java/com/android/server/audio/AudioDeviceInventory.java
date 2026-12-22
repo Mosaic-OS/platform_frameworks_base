@@ -1107,10 +1107,11 @@ public class AudioDeviceInventory {
                                                      btInfo.mIsDeviceSwitch);
                     } else if (switchToAvailable) {
                         // device is not already connected
-                        if (btInfo.mVolume != -1) {
+                        int volumeIndex = connectionVolumeIndex(btInfo.mVolume,
+                                mDeviceBroker.getMaxVssVolumeForStream(AudioSystem.STREAM_MUSIC));
+                        if (volumeIndex >= 0) {
                             mDeviceBroker.postSetVolumeIndexOnDevice(AudioSystem.STREAM_DEFAULT,
-                                    // convert index to internal representation in VolumeStreamState
-                                    btInfo.mVolume * 10, btInfo.mAudioSystemDevice,
+                                    volumeIndex, btInfo.mAudioSystemDevice,
                                     "onSetBtActiveDevice");
                         }
                         makeA2dpDeviceAvailable(btInfo, codec, "onSetBtActiveDevice");
@@ -2964,11 +2965,14 @@ public class AudioDeviceInventory {
         return null;
     }
 
+    private static int connectionVolumeIndex(int volume, int maxIndex) {
+        return volume < 0 || maxIndex <= 0 ? -1 : (int) Math.min((long) volume * 10, maxIndex);
+    }
+
     @GuardedBy("mDevicesLock")
     private void makeLeAudioDeviceAvailable(
             AudioDeviceBroker.BtDeviceInfo btInfo, int streamType,
             @AudioSystem.AudioFormatNativeEnumForBtCodec int codec, String eventSource) {
-        final int volumeIndex = btInfo.mVolume == -1 ? -1 : btInfo.mVolume * 10;
         final int device = btInfo.mAudioSystemDevice;
 
         if (device != AudioSystem.DEVICE_NONE) {
@@ -3042,10 +3046,11 @@ public class AudioDeviceInventory {
                 return;
             }
 
-            final int leAudioVolIndex = (volumeIndex == -1)
+            final int maxIndex = mDeviceBroker.getMaxVssVolumeForStream(streamType);
+            final int volumeIndex = connectionVolumeIndex(btInfo.mVolume, maxIndex);
+            final int leAudioVolIndex = volumeIndex < 0
                     ? mDeviceBroker.getVolumeForDeviceIgnoreMute(streamType, device)
                     : volumeIndex;
-            final int maxIndex = mDeviceBroker.getMaxVssVolumeForStream(streamType);
             mDeviceBroker.postSetLeAudioVolumeIndex(leAudioVolIndex, maxIndex, streamType);
             mDeviceBroker.postApplyVolumeOnDevice(streamType, device, "makeLeAudioDeviceAvailable");
         }

@@ -18,6 +18,7 @@ package com.android.systemui.volume.dagger
 
 import android.content.ContentResolver
 import android.content.Context
+import android.content.IntentFilter
 import android.media.AudioManager
 import android.os.Handler
 import com.android.settingslib.bluetooth.LocalBluetoothManager
@@ -34,6 +35,8 @@ import com.android.settingslib.volume.domain.interactor.AudioModeInteractor
 import com.android.settingslib.volume.domain.interactor.AudioVolumeInteractor
 import com.android.settingslib.volume.shared.AudioManagerEventsReceiver
 import com.android.settingslib.volume.shared.AudioManagerEventsReceiverImpl
+import com.android.settingslib.volume.shared.model.AudioStream
+import com.android.systemui.broadcast.BroadcastDispatcher
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
@@ -44,6 +47,9 @@ import dagger.Provides
 import java.util.concurrent.Executor
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.onStart
 
 /** Dagger module for audio code in the volume package */
 @Module
@@ -79,8 +85,9 @@ interface AudioModule {
             @Background coroutineContext: CoroutineContext,
             @Background backgroundExecutor: Executor,
             @Application coroutineScope: CoroutineScope,
-        ): AudioRepository =
-            AudioRepositoryImpl(
+            broadcastDispatcher: BroadcastDispatcher,
+        ): AudioRepository {
+            val repository = AudioRepositoryImpl(
                 intentsReceiver,
                 audioManager,
                 contentResolver,
@@ -88,6 +95,16 @@ interface AudioModule {
                 coroutineContext,
                 coroutineScope,
             )
+            val rangeChanges =
+                broadcastDispatcher.broadcastFlow(IntentFilter(AudioManager.ACTION_MAX_CHANGED))
+            return object : AudioRepository by repository {
+                @OptIn(ExperimentalCoroutinesApi::class)
+                override fun getAudioStream(audioStream: AudioStream) =
+                    rangeChanges.onStart { emit(Unit) }.flatMapLatest {
+                        repository.getAudioStream(audioStream)
+                    }
+            }
+        }
 
         @Provides
         @SysUISingleton
