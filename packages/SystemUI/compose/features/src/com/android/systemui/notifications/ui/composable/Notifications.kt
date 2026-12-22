@@ -103,6 +103,8 @@ import com.android.systemui.res.R
 import com.android.systemui.scene.session.ui.composable.SaveableSession
 import com.android.systemui.scene.session.ui.composable.sessionCoroutineScope
 import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.shade.ui.LocalPanelCustomization
+import com.android.systemui.shade.ui.withPanelCustomization
 import com.android.systemui.statusbar.notification.shared.NsslTouchDispatchFix
 import com.android.systemui.statusbar.notification.shared.ScrollShadeOnBottomNotifExpand
 import com.android.systemui.statusbar.notification.stack.shared.model.AccessibilityScrollEvent
@@ -640,7 +642,12 @@ fun ContentScope.NestedScrollingNotificationPanel(
         },
         background = {
             // NotificationPanel background
-            val scrimBackgroundColor = LocalAndroidColorScheme.current.surfaceEffect0
+            val panelCustomization = LocalPanelCustomization.current
+            val scrimBackgroundColor =
+                LocalAndroidColorScheme.current.surfaceEffect0.withPanelCustomization(
+                    isAccented = panelCustomization.isNotificationAccented,
+                    customAlpha = panelCustomization.notificationAlpha,
+                )
             val scrimCornerRadius = dimensionResource(R.dimen.notification_scrim_corner_radius)
             Box(
                 modifier =

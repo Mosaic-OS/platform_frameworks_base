@@ -172,6 +172,7 @@ val Kosmos.sceneTransitionBlurViewModel by Fixture {
         shadeModeInteractor = shadeModeInteractor,
         desktopModeInteractor = desktopModeInteractor,
         shadeDisplaysInteractor = shadeDisplaysInteractor,
+        secureSettingsRepository = secureSettingsRepository,
     )
 }
 

@@ -52,6 +52,9 @@ import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.shade.domain.interactor.ShadeDisplaysInteractor
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
+import com.android.systemui.shade.ui.PanelCustomization
+import com.android.systemui.shade.ui.panelCustomization
+import com.android.systemui.shared.settings.data.repository.SecureSettingsRepository
 import com.android.systemui.wallpapers.domain.interactor.WallpaperInteractor
 import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor
 import com.android.systemui.window.logging.BlurLogger
@@ -91,6 +94,7 @@ constructor(
     private val shadeModeInteractor: ShadeModeInteractor,
     private val desktopModeInteractor: DesktopModeInteractor,
     private val shadeDisplaysInteractor: ShadeDisplaysInteractor,
+    secureSettingsRepository: SecureSettingsRepository,
 ) : HydratedActivatable(true) {
 
     private val isShadeOnDefaultDisplay: Boolean
@@ -151,6 +155,14 @@ constructor(
     /** Is brightness slider on shade being used */
     val isBrightnessMirrorShowing: Boolean by
         brightnessMirrorShowingInteractor.isShowing.hydratedStateOf(false)
+
+    val panelCustomization: PanelCustomization by
+        secureSettingsRepository.panelCustomization().hydratedStateOf(PanelCustomization())
+
+    private val shadeBlurRadiusPx: Float
+        get() =
+            panelCustomization.blurRadiusPx?.coerceAtMost(blurConfig.maxBlurRadiusPx)
+                ?: blurConfig.maxBlurRadiusPx
 
     override suspend fun onActivated() {
         blurChoreographer.registerOnBlurAppliedListener { blurEffect ->
@@ -357,7 +369,7 @@ constructor(
                     Scenes.QuickSettings,
                     Scenes.Shade ->
                         if (isBlurredWallpaperOnShadeSupported) {
-                            blurConfig.maxBlurRadiusPx
+                            shadeBlurRadiusPx
                         } else {
                             0f
                         }
@@ -367,7 +379,7 @@ constructor(
             is OverlayKey ->
                 if (this == Overlays.NotificationsShade || this == Overlays.QuickSettingsShade) {
                     if (isBlurredWallpaperOnShadeSupported) {
-                        blurConfig.maxBlurRadiusPx
+                        shadeBlurRadiusPx
                     } else {
                         0f
                     }

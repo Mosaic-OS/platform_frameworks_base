@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -78,6 +79,7 @@ import com.android.systemui.scene.ui.view.SceneTransitionLatencyMonitor
 import com.android.systemui.scene.ui.viewmodel.QuickPulldownSwipeDetector
 import com.android.systemui.scene.ui.viewmodel.SceneContainerSwipeDetector
 import com.android.systemui.scene.ui.viewmodel.SceneContainerViewModel
+import com.android.systemui.shade.ui.LocalPanelCustomization
 import com.android.systemui.statusbar.notification.stack.ui.viewbinder.SharedNotificationContainerBinderNotifier
 import kotlinx.coroutines.CoroutineScope
 
@@ -125,21 +127,25 @@ fun SceneContainer(
         viewModel = viewModel.preloadedResourcesViewModel,
         sharedNotificationContainerBinderNotifier = sharedNotificationContainerBinderNotifier,
     ) {
-        InternalSceneContainer(
-            viewModel = viewModel,
-            sceneByKey = sceneByKey,
-            overlayByKey = overlayByKey,
-            initialSceneKey = initialSceneKey,
-            transitionsBuilder = transitionsBuilder,
-            dataSourceDelegator = dataSourceDelegator,
-            sceneJankMonitorFactory = sceneJankMonitorFactory,
-            sceneTransitionLatencyMonitor = sceneTransitionLatencyMonitor,
-            onTransitionStart = onTransitionStart,
-            onSnap = onSnap,
-            modifier = modifier,
-            swipeVelocityThreshold = swipeVelocityThreshold,
-            implicitTestTags = implicitTestTags,
-        )
+        CompositionLocalProvider(
+            LocalPanelCustomization provides viewModel.blurViewModel.panelCustomization
+        ) {
+            InternalSceneContainer(
+                viewModel = viewModel,
+                sceneByKey = sceneByKey,
+                overlayByKey = overlayByKey,
+                initialSceneKey = initialSceneKey,
+                transitionsBuilder = transitionsBuilder,
+                dataSourceDelegator = dataSourceDelegator,
+                sceneJankMonitorFactory = sceneJankMonitorFactory,
+                sceneTransitionLatencyMonitor = sceneTransitionLatencyMonitor,
+                onTransitionStart = onTransitionStart,
+                onSnap = onSnap,
+                modifier = modifier,
+                swipeVelocityThreshold = swipeVelocityThreshold,
+                implicitTestTags = implicitTestTags,
+            )
+        }
     }
 }
 

@@ -26,7 +26,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.android.compose.animation.scene.ContentScope
+import com.android.systemui.shade.ui.LocalPanelCustomization
 import com.android.systemui.shade.ui.ShadeColors
+import com.android.systemui.shade.ui.withPanelCustomization
 
 /** Scrim for QS/Shade, this will fill the max size, so it should be inside a Box like layout. */
 @Composable
@@ -47,11 +49,16 @@ fun ContentScope.ShadePanelScrim(isTransparencyEnabled: Boolean, modifier: Modif
 private fun scrimColor(isTransparencyEnabled: Boolean): Color {
     // Read configuration to invalidate on changes
     LocalConfiguration.current
+    val customization = LocalPanelCustomization.current
     return Color(
-        ShadeColors.shadePanel(
-            context = LocalContext.current,
-            blurSupported = isTransparencyEnabled,
-            withScrim = true,
+            ShadeColors.shadePanel(
+                context = LocalContext.current,
+                blurSupported = isTransparencyEnabled,
+                withScrim = true,
+            )
         )
-    )
+        .withPanelCustomization(
+            isAccented = customization.isPanelAccented,
+            customAlpha = customization.panelAlpha.takeIf { isTransparencyEnabled },
+        )
 }
