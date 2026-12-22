@@ -187,6 +187,7 @@ constructor(
                                     systemStatusIconBlocklistInteractor =
                                         viewModel.statusBarIconBlockListInteractor,
                                     isDark = viewModel.isAreaDark,
+                                    showBattery = !viewModel.isBatteryBlocked,
                                 )
                             }
                         }
@@ -268,6 +269,7 @@ private fun SystemStatusIconsContainer(
     batteryViewModelFactory: BatteryViewModel.Factory,
     systemStatusIconBlocklistInteractor: SystemStatusIconBlocklistInteractor,
     isDark: IsAreaDark,
+    showBattery: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -290,14 +292,18 @@ private fun SystemStatusIconsContainer(
             networkTrafficLocation = NetworkTraffic.LOCATION_STATUSBAR,
         )
 
-        val batteryViewModel =
-            rememberViewModel(traceName = "UnifiedBattery") { batteryViewModelFactory.create() }
-        val height = dimensionResource(R.dimen.status_bar_composable_battery_icon_height)
-        UnifiedBattery(
-            modifier =
-                Modifier.heightDp(height).wrapContentWidth().sysuiResTag(BatteryViewModel.TEST_TAG),
-            viewModel = batteryViewModel,
-            isDarkProvider = { isDark },
-        )
+        if (showBattery) {
+            val batteryViewModel =
+                rememberViewModel(traceName = "UnifiedBattery") { batteryViewModelFactory.create() }
+            val height = dimensionResource(R.dimen.status_bar_composable_battery_icon_height)
+            UnifiedBattery(
+                modifier =
+                    Modifier.heightDp(height)
+                        .wrapContentWidth()
+                        .sysuiResTag(BatteryViewModel.TEST_TAG),
+                viewModel = batteryViewModel,
+                isDarkProvider = { isDark },
+            )
+        }
     }
 }

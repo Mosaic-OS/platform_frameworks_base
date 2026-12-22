@@ -19,13 +19,20 @@ package com.android.systemui.statusbar.pipeline.shared.domain.interactor
 import android.content.res.mainResources
 import android.provider.Settings
 import com.android.systemui.kosmos.Kosmos
+import com.android.systemui.kosmos.backgroundScope
 import com.android.systemui.kosmos.testCase
 import com.android.systemui.res.R
 import com.android.systemui.shared.settings.data.repository.fakeSecureSettingsRepository
 import com.android.systemui.shared.settings.data.repository.secureSettingsRepository
 
 val Kosmos.homeStatusBarIconBlockListInteractor by
-    Kosmos.Fixture { HomeStatusBarIconBlockListInteractor(mainResources, secureSettingsRepository) }
+    Kosmos.Fixture {
+        HomeStatusBarIconBlockListInteractor(
+            mainResources,
+            secureSettingsRepository,
+            backgroundScope,
+        )
+    }
 
 /**
  * [icons] can be a list of icons that should appear on the blocklist. Note that this should be

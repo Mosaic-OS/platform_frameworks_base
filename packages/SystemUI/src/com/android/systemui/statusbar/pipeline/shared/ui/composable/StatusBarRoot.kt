@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -75,6 +76,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -91,6 +93,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.modifiers.padding
 import com.android.compose.modifiers.thenIf
 import com.android.compose.theme.PlatformTheme
+import com.android.internal.util.StatusBarClockPosition
 import com.android.systemui.Flags
 import com.android.systemui.agenticon.shared.StatusBarAgentIcon
 import com.android.systemui.agenticon.shared.model.AgentIconLocation
@@ -392,6 +395,11 @@ fun StatusBarRoot(
                     headlineViewModel = headlineViewModel,
                     agentIconViewModel = agentIconViewModel,
                 )
+                addCenterClockComposable(
+                    phoneStatusBarView,
+                    clockViewModelFactory,
+                    statusBarViewModel,
+                )
 
                 touchableExclusionRegionDisposableHandle =
                     HomeStatusBarTouchExclusionRegionBinder.bind(
@@ -468,7 +476,11 @@ fun StatusBarRoot(
                 if (SystemStatusIconsInCompose.isEnabled) {
                     phoneStatusBarView.requireViewById<View>(R.id.system_icons).visibility =
                         View.GONE
-                    addEndSideComposable(phoneStatusBarView, statusBarViewModel)
+                    addEndSideComposable(
+                        phoneStatusBarView,
+                        clockViewModelFactory,
+                        statusBarViewModel,
+                    )
                 } else {
                     val statusIconContainer =
                         phoneStatusBarView.requireViewById<StatusIconContainer>(R.id.statusIcons)
@@ -567,6 +579,83 @@ fun StatusBarRoot(
     }
 }
 
+/** Returns which side draws the clock, or null if the user hid it. */
+@Composable
+private fun activeClockPosition(statusBarViewModel: HomeStatusBarViewModel): String? {
+    if (statusBarViewModel.isClockBlocked) return null
+    val context = LocalContext.current
+    val position = statusBarViewModel.clockPosition
+    // Folding the device or changing its resolution can move the cutout.
+    val resolved =
+        remember(position, LocalConfiguration.current) {
+            StatusBarClockPosition.resolve(context, position)
+        }
+    return if (resolved == StatusBarClockPosition.CENTER && StatusBarHeadline.isEnabled) {
+        StatusBarClockPosition.LEFT
+    } else {
+        resolved
+    }
+}
+
+@Composable
+private fun HomeStatusBarClock(
+    clockViewModelFactory: ClockViewModel.Factory,
+    statusBarViewModel: HomeStatusBarViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val clockViewModel =
+        rememberViewModel("HomeStatusBar.Clock") { clockViewModelFactory.create(AmPmStyle.Gone) }
+
+    // TODO: b/509988259 - Investigate functional desktop mode test failures
+    // when isClockVisible is a hydrated state instead of a Flow.
+    val isClockVisible by
+        statusBarViewModel.isClockVisible.collectAsStateWithLifecycle(
+            initialValue = VisibilityModel(View.VISIBLE, false)
+        )
+
+    ModelDrivenVisibility(isClockVisible) {
+        WithAdaptiveTint(
+            isDarkProvider = { bounds -> statusBarViewModel.areaDark.isDarkTheme(bounds) }
+        ) { tint ->
+            Clock(
+                clockViewModel = clockViewModel,
+                textColor = tint,
+                modifier = modifier,
+                textStyle = MaterialTheme.typography.labelLargeEmphasized,
+            )
+        }
+    }
+}
+
+/** Adds the slot for a centered clock, which takes no space while the clock is elsewhere. */
+private fun addCenterClockComposable(
+    phoneStatusBarView: PhoneStatusBarView,
+    clockViewModelFactory: ClockViewModel.Factory,
+    statusBarViewModel: HomeStatusBarViewModel,
+) {
+    if (!ClockModernization.isEnabled) return
+    val contents = phoneStatusBarView.requireViewById<LinearLayout>(R.id.status_bar_contents)
+    val composeView =
+        ComposeView(phoneStatusBarView.context).apply {
+            layoutParams =
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                )
+            setContent {
+                if (activeClockPosition(statusBarViewModel) == StatusBarClockPosition.CENTER) {
+                    Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        HomeStatusBarClock(clockViewModelFactory, statusBarViewModel)
+                    }
+                }
+            }
+        }
+    contents.addView(
+        composeView,
+        contents.indexOfChild(contents.requireViewById(R.id.cutout_space_view)) + 1,
+    )
+}
+
 /** Adds the composable chips shown on the start side of the status bar. */
 private fun addStartSideComposable(
     phoneStatusBarView: PhoneStatusBarView,
@@ -615,16 +704,25 @@ private fun addStartSideComposable(
                     )
                 }
 
+                val isClockOnStartSide =
+                    activeClockPosition(statusBarViewModel) == StatusBarClockPosition.LEFT
+
                 val chips =
                     @Composable {
                         val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                         val density = context.resources.displayMetrics.density
+                        val clockBounds =
+                            if (isClockOnStartSide) {
+                                statusBarBoundsViewModel.clockBounds
+                            } else {
+                                statusBarBoundsViewModel.startSideContainerBounds.startEdge(isRtl)
+                            }
 
                         val chipsMaxWidth: Dp =
                             remember(
                                 appHandlesViewModel.appHandleBounds,
                                 statusBarBoundsViewModel.startSideContainerBounds,
-                                statusBarBoundsViewModel.clockBounds,
+                                clockBounds,
                                 isRtl,
                                 density,
                             ) {
@@ -632,7 +730,7 @@ private fun addStartSideComposable(
                                     appHandles = appHandlesViewModel.appHandleBounds,
                                     startSideContainerBounds =
                                         statusBarBoundsViewModel.startSideContainerBounds,
-                                    clockBounds = statusBarBoundsViewModel.clockBounds,
+                                    clockBounds = clockBounds,
                                     isRtl = isRtl,
                                     density = density,
                                 )
@@ -673,51 +771,32 @@ private fun addStartSideComposable(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (showClock) {
-                            val clockViewModel =
-                                rememberViewModel("HomeStatusBar.Clock") {
-                                    clockViewModelFactory.create(AmPmStyle.Gone)
-                                }
-
-                            // TODO: b/509988259 - Investigate functional desktop mode test failures
-                            // when isClockVisible is a hydrated state instead of a Flow.
-                            val isClockVisible by
-                                statusBarViewModel.isClockVisible.collectAsStateWithLifecycle(
-                                    initialValue = VisibilityModel(View.VISIBLE, false)
-                                )
-
                             clockView.visibility = View.GONE
-
-                            ModelDrivenVisibility(isClockVisible) {
-                                WithAdaptiveTint(
-                                    isDarkProvider = { bounds ->
-                                        statusBarViewModel.areaDark.isDarkTheme(bounds)
-                                    }
-                                ) { tint ->
-                                    Clock(
-                                        clockViewModel = checkNotNull(clockViewModel),
-                                        textColor = tint,
-                                        modifier =
-                                            Modifier.padding(
-                                                    start = statusBarViewModel.clockPaddingStart,
-                                                    end = 2.dp,
+                        }
+                        if (showClock && isClockOnStartSide) {
+                            HomeStatusBarClock(
+                                clockViewModelFactory = clockViewModelFactory,
+                                statusBarViewModel = statusBarViewModel,
+                                modifier =
+                                    Modifier.padding(
+                                            start = statusBarViewModel.clockPaddingStart,
+                                            end = 2.dp,
+                                        )
+                                        .wrapContentSize()
+                                        .onPlaced { coordinates ->
+                                            val boundsInWindow = coordinates.boundsInWindow()
+                                            val bounds =
+                                                Rect(
+                                                    boundsInWindow.left.toInt(),
+                                                    boundsInWindow.top.toInt(),
+                                                    boundsInWindow.right.toInt(),
+                                                    boundsInWindow.bottom.toInt(),
                                                 )
-                                                .wrapContentSize()
-                                                .onPlaced { coordinates ->
-                                                    val boundsInWindow =
-                                                        coordinates.boundsInWindow()
-                                                    val bounds =
-                                                        Rect(
-                                                            boundsInWindow.left.toInt(),
-                                                            boundsInWindow.top.toInt(),
-                                                            boundsInWindow.right.toInt(),
-                                                            boundsInWindow.bottom.toInt(),
-                                                        )
-                                                    statusBarBoundsViewModel
-                                                        .updateComposeClockBounds(bounds)
-                                                },
-                                    )
-                                }
-                            }
+                                            statusBarBoundsViewModel.updateComposeClockBounds(
+                                                bounds
+                                            )
+                                        },
+                            )
                         }
                         chips()
 
@@ -835,6 +914,12 @@ private fun ExpandedHeadlineContent(
     }
 }
 
+/** The zero-width edge that the chips start at when no clock precedes them. */
+private fun Rect.startEdge(isRtl: Boolean): Rect {
+    val x = if (isRtl) right else left
+    return Rect(x, top, x, bottom)
+}
+
 @VisibleForTesting
 fun chipsMaxWidth(
     appHandles: List<Rect>,
@@ -899,6 +984,7 @@ private fun addBatteryComposable(
  */
 private fun addEndSideComposable(
     phoneStatusBarView: PhoneStatusBarView,
+    clockViewModelFactory: ClockViewModel.Factory,
     statusBarViewModel: HomeStatusBarViewModel,
 ) {
     val endSideContainerView =
@@ -922,7 +1008,15 @@ private fun addEndSideComposable(
                         Modifier.widthIn(max = with(LocalDensity.current) { endSideWidth.toDp() })
                             .sysUiResTagContainer()
                             .sysuiResTag("system_icons"),
-                )
+                    showBattery = !statusBarViewModel.isBatteryBlocked,
+                ) {
+                    if (
+                        ClockModernization.isEnabled &&
+                            activeClockPosition(statusBarViewModel) == StatusBarClockPosition.RIGHT
+                    ) {
+                        HomeStatusBarClock(clockViewModelFactory, statusBarViewModel)
+                    }
+                }
             }
         }
 
@@ -939,6 +1033,8 @@ fun SystemStatusIconsContainer(
     systemStatusIconBlockListInteractor: SystemStatusIconBlocklistInteractor,
     batteryViewModel: BatteryViewModel,
     modifier: Modifier = Modifier,
+    showBattery: Boolean = true,
+    trailingContent: @Composable () -> Unit = {},
 ) {
     var bounds by remember { mutableStateOf(Rect()) }
     val tint = if (isDark.isDarkTheme(bounds)) Color.White else Color.Black
@@ -960,12 +1056,15 @@ fun SystemStatusIconsContainer(
             networkTrafficLocation = NetworkTraffic.LOCATION_STATUSBAR,
         )
 
-        val height = dimensionResource(R.dimen.status_bar_composable_battery_icon_height)
-        UnifiedBattery(
-            viewModel = batteryViewModel,
-            isDarkProvider = { isDark },
-            modifier = Modifier.height(height).wrapContentWidth(),
-        )
+        if (showBattery) {
+            val height = dimensionResource(R.dimen.status_bar_composable_battery_icon_height)
+            UnifiedBattery(
+                viewModel = batteryViewModel,
+                isDarkProvider = { isDark },
+                modifier = Modifier.height(height).wrapContentWidth(),
+            )
+        }
+        trailingContent()
     }
 }
 

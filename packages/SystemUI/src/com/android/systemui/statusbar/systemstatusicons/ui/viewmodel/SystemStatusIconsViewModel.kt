@@ -119,7 +119,7 @@ constructor(
     override val iconViewModels: List<SystemStatusIconViewModel> by derivedStateOf {
         buildList(capacity = externalIcons.size + unOrderedIconViewModels.size) {
             for (icon in externalIcons) {
-                if (icon.visible) add(icon)
+                if (icon.visible && icon.slotName !in blockedSlots) add(icon)
             }
 
             for (viewModel in unOrderedIconViewModels) {

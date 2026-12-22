@@ -318,6 +318,17 @@ class SystemStatusIconsViewModelTest : SysuiTestCase() {
         }
 
     @Test
+    fun iconViewModels_externalIconInBlockList_isNotShown() =
+        kosmos.runTest {
+            showExternalIcon(slotName = "externalSlot")
+            assertThat(underTest.activeSlotNames).containsExactly("externalSlot")
+
+            iconBlockList.value = listOf("externalSlot")
+
+            assertThat(underTest.activeSlotNames).isEmpty()
+        }
+
+    @Test
     fun iconViewModels_multipleIconsActive_oneInBlockList_othersShown() =
         kosmos.runTest {
             showAirplaneMode()

@@ -67,6 +67,10 @@ constructor(
     val useDesktopStatusBar: Boolean by
         desktopInteractor.useDesktopStatusBar.hydratedStateOf(initialValue = false)
 
+    /** True if the user hid the battery. Backed by snapshot state. */
+    val isBatteryBlocked: Boolean by
+        statusBarIconBlockListInteractor.isBatteryBlocked.hydratedStateOf()
+
     /** True if this view should be visible and false otherwise. */
     val isVisible: Flow<Boolean> =
         combine(

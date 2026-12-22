@@ -86,6 +86,7 @@ import com.android.systemui.statusbar.pipeline.battery.ui.viewmodel.BatteryViewM
 import com.android.systemui.statusbar.pipeline.shared.domain.interactor.HomeStatusBarIconBlockListInteractor
 import com.android.systemui.statusbar.pipeline.shared.domain.interactor.HomeStatusBarInteractor
 import com.android.systemui.statusbar.pipeline.shared.domain.interactor.HomeStatusBarVisibilityInteractor
+import com.android.systemui.statusbar.pipeline.shared.domain.interactor.StatusBarClockPositionInteractor
 import com.android.systemui.statusbar.pipeline.shared.domain.model.StatusBarDisableFlagsVisibilityModel
 import com.android.systemui.statusbar.pipeline.shared.ui.model.ChipsVisibilityModel
 import com.android.systemui.statusbar.pipeline.shared.ui.model.SystemInfoCombinedVisibilityModel
@@ -239,6 +240,15 @@ interface HomeStatusBarViewModel : Activatable {
 
     val isClockVisible: Flow<VisibilityModel>
 
+    /** The stored [com.android.internal.util.StatusBarClockPosition]. Backed by snapshot state. */
+    val clockPosition: String
+
+    /** True if the user hid the clock. Backed by snapshot state. */
+    val isClockBlocked: Boolean
+
+    /** True if the user hid the battery. Backed by snapshot state. */
+    val isBatteryBlocked: Boolean
+
     /**
      * The amount of start padding that should be applied to the clock. Backed by snapshot state.
      */
@@ -334,6 +344,7 @@ constructor(
     @DisplayAware private val resources: Resources,
     @DisplayAware homeStatusBarInteractor: HomeStatusBarInteractor,
     homeStatusBarIconBlockListInteractor: HomeStatusBarIconBlockListInteractor,
+    statusBarClockPositionInteractor: StatusBarClockPositionInteractor,
     lightsOutInteractor: LightsOutInteractor,
     notificationsInteractor: ActiveNotificationsInteractor,
     desktopInteractor: DesktopInteractor,
@@ -691,6 +702,15 @@ constructor(
                 initialValue = VisibilityModel(true.toVisibleOrInvisible(), false),
             )
             .flowOn(bgDispatcher)
+
+    override val clockPosition: String by
+        statusBarClockPositionInteractor.position.hydratedStateOf()
+
+    override val isClockBlocked: Boolean by
+        homeStatusBarIconBlockListInteractor.isClockBlocked.hydratedStateOf()
+
+    override val isBatteryBlocked: Boolean by
+        homeStatusBarIconBlockListInteractor.isBatteryBlocked.hydratedStateOf()
 
     override val clockPaddingStart: Dp
         get() {
