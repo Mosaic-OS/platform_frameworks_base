@@ -69,4 +69,16 @@ public class ThemeModule {
         }
         return themeOverlayControllerProvider.get();
     }
+
+    /** Takes over the black theme from {@link ThemeOverlayController} when that one is a no-op. */
+    @Provides
+    @IntoMap
+    @ClassKey(BlackThemeStartable.class)
+    public CoreStartable provideBlackThemeStartable(
+            Provider<BlackThemeStartable> blackThemeStartableProvider) {
+        if (!enableThemeService()) {
+            return new NoOpCoreStartable();
+        }
+        return blackThemeStartableProvider.get();
+    }
 }
