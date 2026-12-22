@@ -243,12 +243,6 @@ public class KeyguardServiceDelegate {
         } finally {
             Binder.restoreCallingIdentity(token);
         }
-
-        if (showing) {
-            System.gc();
-            System.runFinalization();
-            System.gc();
-        }
     }
 
     /**
