@@ -39,7 +39,7 @@ public final class KnownSystemPackages {
         nfc = "com.android.nfc";
         permissionController = "com.android.permissioncontroller";
         settings = "com.android.settings";
-        setupWizard = "app.grapheneos.setupwizard";
+        setupWizard = "app.mosaicos.setupwizard";
         shell = "com.android.shell";
         systemUi = res.getString(R.string.config_systemUi);
     }
